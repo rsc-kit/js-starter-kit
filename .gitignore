@@ -1,0 +1,24 @@
+/node_modules
+.DS_Store
+.env
+.env.backup
+.env.production
+/database/*.sqlite*
+
+# The RSC build: rewritten every run, and what it builds.
+.rsc-kit/
+.output
+dist
+*.bun-build
+
+# Not shipped: each app resolves for the runtime it runs.
+/bun.lock
+/package-lock.json
+
+/.idea
+/.vscode
+/.zed
+/.claude
+/.cursor
+/AGENTS.md
+/CLAUDE.md

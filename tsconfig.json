@@ -1,0 +1,21 @@
+{
+    "compilerOptions": {
+        "target": "ESNext",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "allowJs": true,
+        "noEmit": true,
+        "isolatedModules": true,
+        "esModuleInterop": true,
+        "forceConsistentCasingInFileNames": true,
+        "strict": true,
+        "noImplicitAny": true,
+        "skipLibCheck": true,
+        "types": ["bun", "node", "vite/client"],
+        "paths": {
+            "@/*": ["./src/*"]
+        }
+    },
+    "include": [".rsc-kit/**/*", "src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "drizzle.config.ts", "vite.config.ts"]
+}

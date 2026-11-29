@@ -1,0 +1,73 @@
+'use server';
+
+import { redirect } from '@rsc-kit/core/redirect';
+import { eq } from 'drizzle-orm';
+import { action } from '@/lib/actions';
+import { back } from '@/lib/back';
+import { db, users } from '@/lib/database';
+import { confirmPassword, intended, requireGuest, requireUser } from '@/lib/guards';
+import { hash } from '@/lib/hash';
+import { sendPasswordResetLink } from '@/lib/mail';
+import { limits } from '@/lib/rate-limit';
+import { flashStatus } from '@/lib/status';
+import { passwordReset } from '@/lib/tokens';
+import { rules } from '@/lib/validation';
+
+/** Fortify's forgot-password: a link, at most one a minute per account. */
+export const email = action.input(rules({ email: ['required', 'email'] })).handler(async ({ input, fieldErrors }) => {
+    await requireGuest();
+
+    const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });
+
+    if (!user) {
+        return fieldErrors({ email: "We can't find a user with that email address." });
+    }
+
+    if (!(await limits.resetLink.attempt(`reset|${user.id}`)).allowed) {
+        return fieldErrors({ email: 'Please wait before retrying.' });
+    }
+
+    sendPasswordResetLink(user);
+    await flashStatus('We have emailed your password reset link.');
+    await back();
+});
+
+export const reset = action
+    .input(
+        rules({
+            token: ['required'],
+            email: ['required', 'email'],
+            password: ['required', 'min:8', 'confirmed'],
+            password_confirmation: [],
+        }),
+    )
+    .handler(async ({ input, fieldErrors }) => {
+        await requireGuest();
+
+        const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });
+
+        if (!user || !passwordReset.verify(input.token, user)) {
+            return fieldErrors({ email: 'This password reset token is invalid.' });
+        }
+
+        await db()
+            .update(users)
+            .set({ password: await hash.make(input.password), updated_at: new Date() })
+            .where(eq(users.id, user.id));
+
+        await flashStatus('Your password has been reset.');
+        redirect('/login');
+    });
+
+/** Asked for again before the security settings, for three hours. */
+export const confirm = action.input(rules({ password: ['required'] })).handler(async ({ input, fieldErrors }) => {
+    const signedIn = await requireUser();
+    const user = await db().query.users.findFirst({ where: { id: signedIn.id } });
+
+    if (!user || !(await hash.verify(input.password, user.password))) {
+        return fieldErrors({ password: 'The provided password was incorrect.' });
+    }
+
+    await confirmPassword(signedIn);
+    redirect(await intended());
+});

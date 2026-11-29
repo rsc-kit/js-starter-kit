@@ -1,0 +1,40 @@
+'use server';
+
+import { fieldErrors, refuse } from '@rsc-kit/core/action';
+import type { FormFields } from '@rsc-kit/core/form';
+import { eq } from 'drizzle-orm';
+import { findUser } from '@/lib/auth';
+import { db, users } from '@/lib/database';
+import { requireVerified } from '@/lib/guards';
+import { hash } from '@/lib/hash';
+import { limits } from '@/lib/rate-limit';
+import { rules, validate } from '@/lib/validation';
+
+const passwords = rules({
+    current_password: ['required'],
+    password: ['required', 'min:8', 'confirmed'],
+    password_confirmation: [],
+});
+
+/** A plain function, as profile's update is: the form toasts what it returns. */
+export async function update(form: FormFields<'current_password' | 'password' | 'password_confirmation'>): Promise<string> {
+    const input = await validate(passwords, form);
+    const signedIn = await requireVerified();
+
+    if (!(await limits.passwordUpdate.attempt(`password|${signedIn.id}`)).allowed) {
+        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
+    }
+
+    const user = await findUser(signedIn.id);
+
+    if (!user || !(await hash.verify(input.current_password, user.password))) {
+        return fieldErrors({ current_password: 'The password is incorrect.' });
+    }
+
+    await db()
+        .update(users)
+        .set({ password: await hash.make(input.password), updated_at: new Date() })
+        .where(eq(users.id, user.id));
+
+    return 'Password updated.';
+}
