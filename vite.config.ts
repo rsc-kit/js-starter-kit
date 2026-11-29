@@ -18,13 +18,6 @@ export default defineConfig({
         react({ compiler: true }),
         tailwindcss(),
     ],
-    // ideal-auth's dist imports its own files without extensions, which
-    // Node's ESM loader refuses: it is bundled rather than left to Node to
-    // load, in the build's prerender as in the server it writes.
-    environments: {
-        rsc: { resolve: { noExternal: ['ideal-auth'] } },
-        ssr: { resolve: { noExternal: ['ideal-auth'] } },
-    },
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),

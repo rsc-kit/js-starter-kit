@@ -5,8 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/guards";
 import { toUser } from "@/lib/auth";
 import { mustVerifyEmail } from "@/lib/shared";
-import { status as flashed } from "@/lib/status";
-import { ProfileForm } from "./profile-form";
+import { FlashedProfileForm } from "@/lib/status";
 
 export const name = "profile.edit";
 
@@ -29,14 +28,10 @@ export default function Profile() {
 }
 
 async function SignedInProfile() {
-    const [user, status] = await Promise.all([requireUser(), flashed()]);
+    const user = await requireUser();
 
     return (
-        <ProfileForm
-            user={toUser(user)}
-            mustVerifyEmail={mustVerifyEmail}
-            status={status}
-        />
+        <FlashedProfileForm user={toUser(user)} mustVerifyEmail={mustVerifyEmail} />
     );
 }
 

@@ -50,6 +50,9 @@ function Button({
       {
         "data-slot": "button",
         className: cn(buttonVariants({ variant, size, className })),
+        // Base UI renders a bare button as type="button"; a native one
+        // submits its form, which is what every form here relies on.
+        ...(render ? {} : { type: "submit" }),
       } as React.ComponentProps<"button">,
       props
     ),

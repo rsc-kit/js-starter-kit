@@ -28,7 +28,6 @@ const own = new Set([
     'js/app/(app)/middleware.ts',
     'js/app/(app)/dashboard/middleware.ts',
     'js/app/(app)/settings/appearance/middleware.ts',
-    'js/app/(app)/settings/profile/middleware.ts',
     'js/app/(app)/settings/security/middleware.ts',
     'js/app/(auth)/middleware.ts',
     'js/app/(auth)/two-factor-challenge/middleware.ts',

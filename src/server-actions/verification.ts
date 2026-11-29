@@ -7,7 +7,7 @@ import { back } from '@/lib/back';
 import { requireUser } from '@/lib/guards';
 import { sendEmailVerification } from '@/lib/mail';
 import { limits } from '@/lib/rate-limit';
-import { flashStatus } from '@/lib/status';
+import { flash } from '@rsc-kit/core/flash';
 
 /** Another verification link, six a minute at most. */
 export const send = action.handler(async () => {
@@ -22,6 +22,6 @@ export const send = action.handler(async () => {
     }
 
     sendEmailVerification(user);
-    await flashStatus('verification-link-sent');
+    await flash('verification-link-sent');
     await back();
 });

@@ -9,7 +9,7 @@ import { confirmPassword, intended, requireGuest, requireUser } from '@/lib/guar
 import { hash } from '@/lib/hash';
 import { sendPasswordResetLink } from '@/lib/mail';
 import { limits } from '@/lib/rate-limit';
-import { flashStatus } from '@/lib/status';
+import { flash } from '@rsc-kit/core/flash';
 import { passwordReset } from '@/lib/tokens';
 import { rules } from '@/lib/validation';
 
@@ -28,7 +28,7 @@ export const email = action.input(rules({ email: ['required', 'email'] })).handl
     }
 
     sendPasswordResetLink(user);
-    await flashStatus('We have emailed your password reset link.');
+    await flash('We have emailed your password reset link.');
     await back();
 });
 
@@ -55,7 +55,7 @@ export const reset = action
             .set({ password: await hash.make(input.password), updated_at: new Date() })
             .where(eq(users.id, user.id));
 
-        await flashStatus('Your password has been reset.');
+        await flash('Your password has been reset.');
         redirect('/login');
     });
 
