@@ -5,11 +5,16 @@ import { createRateLimiter, type RateLimitStore } from 'ideal-auth';
  * Behind several, give each limiter a store they share - ideal-auth takes any
  * RateLimitStore, Redis included.
  *
- * Full, it forgets its oldest key and counts the new one. ideal-auth's own
- * memory store answers a new key as over the limit once it holds ten
- * thousand, and one store was behind every limiter here: ten thousand
- * sign-in attempts under made-up addresses, and nobody could sign in,
- * confirm a code or ask for a reset until the minute was out.
+ * It holds at most `most` keys. Full, it lets the expired ones go and, when
+ * every one it holds is still counting, answers a key it has not seen as over
+ * the limit rather than forget one it has: making a key up is free, and a
+ * flood of them evicting the oldest erased the count of whoever was being
+ * limited. Each limiter has a store of its own, so a flood of one keeps
+ * nobody from the others.
+ *
+ * A Map keeps the order its keys were set in, and a key's window is begun
+ * again by setting it anew, so the front is always the window that ends
+ * first: the expired ones are found there, one at a time, without a scan.
  */
 class Counters implements RateLimitStore {
     private counts = new Map<string, { count: number; resetAt: number }>();
@@ -29,11 +34,17 @@ class Counters implements RateLimitStore {
         this.counts.delete(key);
 
         if (this.counts.size >= this.most) {
-            for (const [other, entry] of this.counts) if (entry.resetAt <= now) this.counts.delete(other);
+            for (const [oldest, entry] of this.counts) {
+                if (entry.resetAt > now) break;
+                this.counts.delete(oldest);
+            }
         }
 
-        // A Map keeps the order its keys were set in: the first is the oldest.
-        if (this.counts.size >= this.most) this.counts.delete(this.counts.keys().next().value!);
+        if (this.counts.size >= this.most) {
+            const [first] = this.counts.values();
+
+            return { count: Number.MAX_SAFE_INTEGER, resetAt: new Date(first.resetAt) };
+        }
 
         this.counts.set(key, { count: 1, resetAt: now + windowMs });
 
