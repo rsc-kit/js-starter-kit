@@ -2,8 +2,6 @@ import "../css/sources.css";
 import type { Metadata } from "@rsc-kit/core/metadata";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 
 const appName = import.meta.env.VITE_APP_NAME || "rsc-kit";
 
@@ -32,10 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                     storageKey="appearance"
                     disableTransitionOnChange
                 >
-                    <TooltipProvider delay={0}>
-                        {children}
-                        <Toaster />
-                    </TooltipProvider>
+                    {children}
                 </ThemeProvider>
             </body>
         </html>
