@@ -139,6 +139,49 @@ test('passkey sign-in is limited by the passkey and the address', async () => {
     expect((await attempt('192.0.2.1', other)).status).toBe(422);
 });
 
+/** One sign-in ceremony, from a browser at an address. */
+async function signInWith(passkey: Authenticator, browser: Browser) {
+    const challenge = challengeOf((await browser.get('/passkeys/login/options', loginOptions)).body);
+
+    return browser.post('/passkeys/login', login, { credential: passkey.answer(challenge) });
+}
+
+test('only a failed passkey answer counts', async () => {
+    const passkey = await Authenticator.of(await someone());
+
+    // Signing in is not trying: more than the limit in a minute, each one good, from one place.
+    for (let i = 0; i < 12; i++) {
+        expect((await signInWith(passkey, new Browser('192.0.2.10'))).status).toBe(200);
+    }
+
+    // Someone elsewhere with the passkey's ID and none of its key fails, and
+    // keeps its owner out of nothing.
+    const stranger = await Authenticator.of(await someone());
+    const forged = (challenge: string) => ({ ...stranger.answer(challenge), id: passkey.id, rawId: passkey.id });
+
+    for (let i = 0; i < 10; i++) {
+        const browser = new Browser('198.51.100.66');
+        const challenge = challengeOf((await browser.get('/passkeys/login/options', loginOptions)).body);
+        expect((await browser.post('/passkeys/login', login, { credential: forged(challenge) })).status).toBe(422);
+    }
+    expect((await new Browser('198.51.100.66').post('/passkeys/login', login, { credential: forged('none') })).status).toBe(429);
+
+    expect((await signInWith(passkey, new Browser('192.0.2.10'))).status).toBe(200);
+});
+
+test('with no address known, passkey failures are counted by the passkey', async () => {
+    const passkey = await Authenticator.of(await someone());
+    const other = await Authenticator.of(await someone());
+
+    for (let i = 0; i < 10; i++) {
+        expect((await new Browser(null).post('/passkeys/login', login, { credential: passkey.answer('none') })).status).toBe(422);
+    }
+    expect((await new Browser(null).post('/passkeys/login', login, { credential: passkey.answer('none') })).status).toBe(429);
+
+    // Not every visitor at once: another passkey, also with no address, still signs in.
+    expect((await signInWith(other, new Browser(null))).status).toBe(200);
+});
+
 test('a passkey is added only with the password confirmed', async () => {
     const user = await someone();
     const browser = await signIn(user);

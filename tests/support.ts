@@ -45,7 +45,7 @@ export class Browser {
     cookies = new Map<string, string>();
 
     // An address of its own unless one is given: the limits count by it.
-    constructor(readonly ip = `203.0.113.${++addresses}`) {}
+    constructor(readonly ip: string | null = `203.0.113.${++addresses}`) {}
 
     /** Run what a request to `path` runs - an action, a route's handler, a guard. */
     async visit<T>(path: string, run: () => Promise<T> | T): Promise<Outcome<T>> {
@@ -54,7 +54,7 @@ export class Browser {
 
         // As the server opens a request: its headers, what is remembered for
         // the length of it, and a response that can still take a cookie.
-        return withRequest({ url, headers: cookie ? { cookie } : {}, ip: this.ip }, () => withCache(() =>
+        return withRequest({ url, headers: cookie ? { cookie } : {}, ip: this.ip ?? undefined }, () => withCache(() =>
             withResponseDraft(async ({ taken }) => {
                 postedFrom({ url, params: {} });
 

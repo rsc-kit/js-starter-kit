@@ -51,14 +51,29 @@ class Counters implements RateLimitStore {
         return { count: 1, resetAt: new Date(now + windowMs) };
     }
 
+    /** The key's count in its open window, without adding to it. */
+    count(key: string): number {
+        const held = this.counts.get(key);
+
+        return held && held.resetAt > Date.now() ? held.count : 0;
+    }
+
     async reset(key: string) {
         this.counts.delete(key);
     }
 }
 
-/** Each with counters of its own: one being flooded leaves the rest counting. */
+/**
+ * Each with counters of its own: one being flooded leaves the rest counting.
+ * `tooMany` looks without counting, for a limit that counts only what failed.
+ */
 export function limiter(maxAttempts: number, windowMs = 60_000) {
-    return createRateLimiter({ maxAttempts, windowMs, store: new Counters() });
+    const store = new Counters();
+
+    return {
+        ...createRateLimiter({ maxAttempts, windowMs, store }),
+        tooMany: (key: string) => store.count(key) >= maxAttempts,
+    };
 }
 
 /** Seconds until a limit lifts, at least one. */
