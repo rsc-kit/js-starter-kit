@@ -2,11 +2,12 @@
 
 import { redirect } from '@rsc-kit/core/redirect';
 import { requestClientIp } from '@rsc-kit/core/request';
+import { eq } from 'drizzle-orm';
 import { action } from '@/lib/actions';
 import { login, logout } from '@/lib/auth';
-import { db } from '@/lib/database';
+import { db, users } from '@/lib/database';
 import { intended, requireGuest } from '@/lib/guards';
-import { DUMMY_HASH, hash } from '@/lib/hash';
+import { dummyHash, hash } from '@/lib/hash';
 import { limits, secondsUntil } from '@/lib/rate-limit';
 import { clearSession, LOGIN_PENDING_MS, session } from '@/lib/session';
 import { rules } from '@/lib/validation';
@@ -28,10 +29,16 @@ export const store = action
         }
 
         const user = await db().query.users.findFirst({ where: { email } });
-        const valid = await hash.verify(input.password, user?.password ?? DUMMY_HASH);
+        const valid = await hash.verify(input.password, user?.password ?? (await dummyHash()));
 
         if (!user || !valid) {
             return fieldErrors({ email: 'These credentials do not match our records.' });
+        }
+
+        // A password hashed before - bcrypt, or scrypt at another cost - is
+        // hashed again now, while it is in hand.
+        if (hash.needsRehash(user.password)) {
+            await db().update(users).set({ password: await hash.make(input.password) }).where(eq(users.id, user.id));
         }
 
         await limits.login.reset(key);

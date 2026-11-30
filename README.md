@@ -74,9 +74,10 @@ npm run start:node
 ```
 
 Only two files know which runtime they are on: `src/lib/database/index.ts`
-opens SQLite with `bun:sqlite` or `node:sqlite`, and `src/lib/hash.ts` hashes
-passwords with `Bun.password` or bcryptjs. Both write bcrypt, so a database
-moves between them with every password still good.
+opens SQLite with `bun:sqlite` or `node:sqlite`, and `src/lib/hash.ts` checks
+a password hashed before with bcrypt using `Bun.password` or bcryptjs. New
+hashes are scrypt from `node:crypto` on both, off the main thread, so a
+database moves between them with every password still good.
 
 ## License
 
