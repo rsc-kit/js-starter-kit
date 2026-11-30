@@ -3,12 +3,12 @@ import { eq } from 'drizzle-orm';
 import { generateTOTP } from './totp';
 import { session as signIn } from './sign-in';
 import { Browser, form, PASSWORD, type Refused, someone } from './support';
-import { currentUser, findUser } from '@/lib/auth';
+import { currentUser, findUser, slideSession } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { passwordRecentlyConfirmed, requireTwoFactorChallenge } from '@/lib/guards';
 import { recoveryCodesOf, seal, totp } from '@/lib/two-factor-secrets';
 import { confirm } from '@/server-actions/password';
-import { destroy as logOut } from '@/server-actions/session';
+import { destroy as logOut, store as logIn } from '@/server-actions/session';
 import { update as changePassword } from '@/server-actions/settings/password';
 import { regenerateRecoveryCodes } from '@/server-actions/two-factor';
 import { store as challenge } from '@/server-actions/two-factor-challenge';
@@ -118,4 +118,79 @@ test('recovery codes are not made for an account without two-factor', async () =
     await browser.visit('/settings/security', () => regenerateRecoveryCodes(undefined as never));
 
     expect(await recoveryCodesOf((await findUser(user.id))!)).toHaveLength(8);
+});
+
+const MINUTE = 60 * 1000;
+
+/** Who the visitor is signed in as, as a page would ask. */
+const signedInAs = async (browser: Browser) => (await browser.visit('/dashboard', () => currentUser())).result?.id ?? null;
+
+/** A page in the signed-in area, as its middleware runs. */
+const browse = (browser: Browser) => browser.visit('/dashboard', () => slideSession());
+
+test('a session in use outlasts two hours, and one left idle for two ends', async () => {
+    const start = Date.now();
+    const user = await someone();
+    const active = await signIn(user);
+    const idle = await signIn(user, new Browser());
+
+    for (const minutes of [60, 110, 170, 230]) {
+        setSystemTime(new Date(start + minutes * MINUTE));
+        await browse(active);
+    }
+
+    setSystemTime(new Date(start + 280 * MINUTE));
+    expect(await signedInAs(active)).toBe(user.id);
+    expect(await signedInAs(idle)).toBeNull();
+
+    // Two hours on from the last page, it ends too.
+    setSystemTime(new Date(start + 351 * MINUTE));
+    expect(await signedInAs(active)).toBeNull();
+});
+
+test('a session is slid at most once a minute, and a remembered one not at all', async () => {
+    const start = Date.now();
+    const user = await someone();
+    const browser = await signIn(user);
+    const signedIn = browser.cookies.get('kit_auth');
+
+    setSystemTime(new Date(start + 30 * 1000));
+    await browse(browser);
+    expect(browser.cookies.get('kit_auth')).toBe(signedIn);
+
+    setSystemTime(new Date(start + 2 * MINUTE));
+    await browse(browser);
+    expect(browser.cookies.get('kit_auth')).not.toBe(signedIn);
+
+    const remembered = new Browser();
+    await remembered.visit('/login', () => logIn({ email: user.email, password: PASSWORD, remember: 'on' } as never));
+    const kept = remembered.cookies.get('kit_auth');
+
+    setSystemTime(new Date(start + 3 * 60 * MINUTE));
+    await browse(remembered);
+    expect(remembered.cookies.get('kit_auth')).toBe(kept);
+    expect(await signedInAs(remembered)).toBe(user.id);
+});
+
+test('a copy of a logged-out session cannot slide back in', async () => {
+    const start = Date.now();
+    const user = await someone();
+    const browser = await signIn(user);
+
+    // Someone keeps a copy and keeps it in use, past the visitor's last page.
+    const copy = new Browser();
+    copy.cookies = new Map(browser.cookies);
+
+    setSystemTime(new Date(start + 90 * MINUTE));
+    await browse(copy);
+    await browser.visit('/', () => logOut());
+
+    expect(await signedInAs(copy)).toBeNull();
+
+    // Long after the session would have ended had it not slid, and after
+    // another logout has cleared away the logouts that are over.
+    setSystemTime(new Date(start + 150 * MINUTE));
+    const other = await signIn(await someone());
+    await other.visit('/', () => logOut());
+    expect(await signedInAs(copy)).toBeNull();
 });

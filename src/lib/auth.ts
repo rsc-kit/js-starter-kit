@@ -1,5 +1,5 @@
 import { cache } from '@rsc-kit/core/cache';
-import { connection, cookies, type CookieOptions } from '@rsc-kit/core/request';
+import { connection, cookies, type CookieOptions, prefetching } from '@rsc-kit/core/request';
 import { and, eq, lt } from 'drizzle-orm';
 import { createAuth, type SessionInfo } from 'ideal-auth';
 import type { User } from '@/types';
@@ -33,7 +33,18 @@ function withoutSecrets(row: UserRow): AuthUser {
     return user;
 }
 
+/**
+ * Laravel's default session lifetime: two hours without a request, not two
+ * hours from signing in - slideSession() pushes it back as the visitor uses
+ * the app.
+ */
 const SESSION_MAX_AGE = 60 * 60 * 2;
+
+/** Laravel's remember-me, and the longest any session lasts, slid or not. */
+const REMEMBER_MAX_AGE = 60 * 60 * 24 * 400;
+
+/** How often an active session's expiry is pushed back: not on every request. */
+const SLIDE_EVERY_MS = 60_000;
 
 // The session this request arrived with, as ideal-auth read it: kept so a
 // logout can name the one session it ends.
@@ -56,15 +67,21 @@ export const auth = createAuth<AuthUser>({
         cookieName: 'kit_auth',
         // Laravel's default session lifetime, and its remember-me.
         maxAge: SESSION_MAX_AGE,
-        rememberMaxAge: 60 * 60 * 24 * 400,
+        rememberMaxAge: REMEMBER_MAX_AGE,
         cookie: { secure: config.secureCookies, sameSite: 'lax', path: '/' },
     },
     // The cookie is the whole session, so nothing can be deleted to end one.
     // A session is over when it began before the user's sessions_valid_from -
     // every session, after a password change - or when it was logged out of,
-    // which revoked_sessions records for that one session alone.
+    // which revoked_sessions records for that one session alone. A session
+    // that slides has no end of its own, so none outlives remember-me's, and
+    // a logout is kept until then: a copy of the cookie slid on its own would
+    // otherwise come back once the record of the logout was gone.
     validateSession: async (session) => {
         const { uid, issuedAt } = session;
+
+        if (Date.now() - issuedAt.getTime() > REMEMBER_MAX_AGE * 1000) return false;
+
         const from = (await findUser(uid))?.sessions_valid_from;
 
         if (from && issuedAt.getTime() < from.getTime()) return false;
@@ -156,12 +173,39 @@ export async function logout(): Promise<void> {
         await db().insert(revokedSessions).values({
             user_id: Number(session.uid),
             issued_at: session.issuedAt,
-            expires_at: session.expiresAt,
+            expires_at: new Date(session.issuedAt.getTime() + REMEMBER_MAX_AGE * 1000),
         });
     }
 
     await auth().logout();
     await clearSession();
+}
+
+/**
+ * Keep an active visitor signed in: a plain session's expiry goes back to two
+ * hours from now, as Laravel's session lifetime is two hours idle. Called by
+ * the signed-in area's middleware, where a response can still take a cookie.
+ *
+ * At most once a minute - the cookie is rewritten, not checked - and never on
+ * a prefetch, which is a page nobody opened. A remembered session is left as
+ * it is: it outlasts any slide.
+ */
+export async function slideSession(): Promise<void> {
+    if (prefetching()) {
+        return;
+    }
+
+    await auth().check();
+
+    const { session } = arrived();
+
+    if (!session || session.expiresAt.getTime() - Date.now() > SESSION_MAX_AGE * 1000 - SLIDE_EVERY_MS) {
+        return;
+    }
+
+    // ideal-auth reseals with the session's own lifetime and keeps the second
+    // it began, which is what names it in revoked_sessions.
+    await auth({ autoTouch: true }).touch();
 }
 
 /** Whether this request's session was begun with "remember me": it outlasts a plain one. */
