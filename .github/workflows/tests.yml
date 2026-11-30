@@ -25,7 +25,7 @@ jobs:
           bun-version: latest
 
       - name: Setup Application
-        run: bun install && bun run setup
+        run: bun install --frozen-lockfile && bun run setup
 
       - name: Check
         run: |
@@ -57,7 +57,7 @@ jobs:
           node-version: '24'
 
       - name: Setup Application
-        run: npm install && npm run setup
+        run: npm ci && npm run setup
 
       - name: Check
         run: |
@@ -128,7 +128,7 @@ jobs:
           node-version: '24'
 
       - name: Setup Application
-        run: bun install && bun run setup
+        run: bun install --frozen-lockfile && bun run setup
 
       - name: Install Playwright
         working-directory: laravel-starter-kit/e2e

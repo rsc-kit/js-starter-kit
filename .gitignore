@@ -11,10 +11,6 @@
 dist
 *.bun-build
 
-# Not shipped: each app resolves for the runtime it runs.
-/bun.lock
-/package-lock.json
-
 /.idea
 /.vscode
 /.zed
