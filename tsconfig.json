@@ -17,5 +17,5 @@
             "@/*": ["./src/*"]
         }
     },
-    "include": [".rsc-kit/**/*", "src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "drizzle.config.ts", "vite.config.ts"]
+    "include": [".rsc-kit/**/*", "src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "tests/**/*.ts", "drizzle.config.ts", "vite.config.ts"]
 }

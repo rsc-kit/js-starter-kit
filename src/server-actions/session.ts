@@ -8,7 +8,7 @@ import { db } from '@/lib/database';
 import { intended, requireGuest } from '@/lib/guards';
 import { DUMMY_HASH, hash } from '@/lib/hash';
 import { limits, secondsUntil } from '@/lib/rate-limit';
-import { clearSession, session } from '@/lib/session';
+import { clearSession, LOGIN_PENDING_MS, session } from '@/lib/session';
 import { rules } from '@/lib/validation';
 
 /** Fortify's login: five tries a minute per address and IP, then a wait. */
@@ -42,7 +42,12 @@ export const store = action
         // and ask for the code before signing them in.
         if (user.two_factor_confirmed_at) {
             const { intended: going } = await session();
-            await clearSession({ intended: going, loginId: String(user.id), loginRemember: remember });
+            await clearSession({
+                intended: going,
+                loginId: String(user.id),
+                loginRemember: remember,
+                loginExpires: Date.now() + LOGIN_PENDING_MS,
+            });
             redirect('/two-factor-challenge');
         }
 

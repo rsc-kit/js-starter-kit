@@ -1,8 +1,8 @@
 import { redirect } from '@rsc-kit/core/redirect';
 import { prefetching, url } from '@rsc-kit/core/request';
 import type { Route } from '@rsc-kit/core/routes';
-import { type AuthUser, currentUser } from './auth';
-import { session, updateSession } from './session';
+import { type AuthUser, currentUser, sessionBegan } from './auth';
+import { pendingLogin, session, updateSession } from './session';
 
 /**
  * The checks a middleware.ts runs, each named after the Laravel middleware it
@@ -82,11 +82,21 @@ export async function requireUnverified(): Promise<AuthUser> {
     return user;
 }
 
-/** Whether the signed-in user gave their password within the timeout. */
+/**
+ * Whether the signed-in user gave their password within the timeout, in the
+ * session they are signed in on now: a confirmation kept from an earlier one
+ * and sent again says nothing about this one.
+ */
 export async function passwordRecentlyConfirmed(user: AuthUser): Promise<boolean> {
-    const { uid, confirmedAt } = await session();
+    const { uid, confirmedAt, confirmedIn } = await session();
 
-    return uid === String(user.id) && confirmedAt !== undefined && Date.now() - confirmedAt < PASSWORD_TIMEOUT_MS;
+    return (
+        uid === String(user.id) &&
+        confirmedAt !== undefined &&
+        Date.now() - confirmedAt < PASSWORD_TIMEOUT_MS &&
+        confirmedIn !== undefined &&
+        confirmedIn === (await sessionBegan())
+    );
 }
 
 /** `password.confirm` */
@@ -103,12 +113,14 @@ export async function requirePasswordConfirmed(): Promise<AuthUser> {
 
 /** Mark the password as just given. */
 export async function confirmPassword(user: AuthUser): Promise<void> {
-    await updateSession((data) => ({ ...data, uid: String(user.id), confirmedAt: Date.now() }));
+    const began = await sessionBegan();
+
+    await updateSession((data) => ({ ...data, uid: String(user.id), confirmedAt: Date.now(), confirmedIn: began ?? undefined }));
 }
 
 /** Someone the login sent to the two-factor challenge, with a code still owed. */
 export async function requireTwoFactorChallenge(): Promise<void> {
-    if (!(await session()).loginId) {
+    if (!(await pendingLogin())) {
         redirect('/login');
     }
 }

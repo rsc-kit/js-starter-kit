@@ -39,6 +39,11 @@ const SESSION_MAX_AGE = 60 * 60 * 2;
 // logout can name the one session it ends.
 const arrived = cache((): { session: SessionInfo | null } => ({ session: null }));
 
+// The second a session begun in this request began, once login() has run.
+const begun = cache((): { at: number | null } => ({ at: null }));
+
+const seconds = () => Math.floor(Date.now() / 1000);
+
 /**
  * ideal-auth, with the session in a sealed cookie and the user read from the
  * database on each request, so a rename shows on the next render.
@@ -101,7 +106,38 @@ export const currentUser = cache(async (): Promise<AuthUser | null> => {
  */
 export async function login(id: number, remember = false): Promise<void> {
     await clearSession({ uid: String(id) });
-    await auth().loginById(String(id), { remember });
+
+    // ideal-auth stamps the session with the second it is written in and
+    // does not say which: begun again in the rare case one ended meanwhile.
+    for (;;) {
+        const before = seconds();
+        await auth().loginById(String(id), { remember });
+
+        if (seconds() === before) {
+            begun().at = before;
+
+            return;
+        }
+    }
+}
+
+/**
+ * The second this request's session began - the one login() just started, or
+ * the one the request arrived with - or null for a guest. It names the
+ * session, as it does in revoked_sessions.
+ */
+export async function sessionBegan(): Promise<number | null> {
+    const { at } = begun();
+
+    if (at !== null) {
+        return at;
+    }
+
+    await auth().check();
+
+    const { session } = arrived();
+
+    return session ? Math.floor(session.issuedAt.getTime() / 1000) : null;
 }
 
 /**

@@ -13,7 +13,8 @@
         "db:generate": "drizzle-kit generate",
         "check": "oxlint src --type-aware --deny-warnings",
         "check:fix": "oxlint src --type-aware --fix",
-        "types:check": "rsc-kit-typegen && tsc --noEmit"
+        "types:check": "rsc-kit-typegen && tsc --noEmit",
+        "test": "bun test"
     },
     "dependencies": {
         "@base-ui/react": "^1.9.0",

@@ -7,7 +7,7 @@ import { findUser, login } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { intended, requireGuest } from '@/lib/guards';
 import { limits, secondsUntil } from '@/lib/rate-limit';
-import { session } from '@/lib/session';
+import { pendingLogin } from '@/lib/session';
 import { matchRecoveryCode, newRecoveryCodes, recoveryCodesOf, seal, secretOf, totp } from '@/lib/two-factor-secrets';
 import { rules } from '@/lib/validation';
 
@@ -17,8 +17,10 @@ export const store = action
     .handler(async ({ input, fieldErrors }) => {
         await requireGuest();
 
-        const { loginId, loginRemember } = await session();
-        const user = loginId ? await findUser(loginId) : undefined;
+        // Ten minutes from the password: the cookie that says it was given
+        // is not a way in to keep for later.
+        const pending = await pendingLogin();
+        const user = pending ? await findUser(pending.id) : undefined;
 
         if (!user?.two_factor_confirmed_at) {
             redirect('/login');
@@ -81,6 +83,6 @@ export const store = action
         await limits.twoFactor.reset(`two-factor|${user.id}`);
 
         const to = await intended();
-        await login(user.id, loginRemember ?? false);
+        await login(user.id, pending?.remember ?? false);
         redirect(to);
     });

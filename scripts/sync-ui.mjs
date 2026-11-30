@@ -20,6 +20,7 @@ const own = new Set([
     // What names the backend, the stylesheet's sources, and the welcome
     // page's account of where a read goes.
     'js/kit.ts',
+    'js/instrumentation.ts',
     'js/app/layout.tsx',
     'js/app/page.tsx',
     'css/sources.css',

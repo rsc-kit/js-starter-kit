@@ -7,11 +7,11 @@ import {
     verifyAuthenticationResponse,
     verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { eq } from 'drizzle-orm';
+import { eq, lt } from 'drizzle-orm';
 import type { Passkey } from '@/types';
 import type { AuthUser } from './auth';
 import { config } from './config';
-import { db, type PasskeyRow, passkeys } from './database';
+import { db, type PasskeyRow, passkeys, spentChallenges } from './database';
 import { type SessionData, session, updateSession } from './session';
 
 /**
@@ -34,12 +34,29 @@ async function begin(kind: Kind, challenge: string): Promise<void> {
     await updateSession((data) => ({ ...data, ceremony: { kind, challenge, expires: Date.now() + CEREMONY_MS } }));
 }
 
-/** The challenge this answer is for, taken so it cannot be answered twice. */
+/**
+ * The challenge this answer is for, taken so it cannot be answered twice:
+ * dropped from the cookie, and written down as spent, since the cookie it
+ * came in can be sent again. Of two answers to one challenge, the second
+ * finds the row there and gets nothing.
+ */
 async function take(kind: Kind): Promise<string | null> {
     const ceremony = (await session()).ceremony;
     await updateSession(({ ceremony: _gone, ...data }) => data);
 
-    return ceremony && ceremony.kind === kind && ceremony.expires > Date.now() ? ceremony.challenge : null;
+    if (!ceremony || ceremony.kind !== kind || ceremony.expires <= Date.now()) {
+        return null;
+    }
+
+    await db().delete(spentChallenges).where(lt(spentChallenges.expires_at, new Date()));
+
+    const spent = await db()
+        .insert(spentChallenges)
+        .values({ challenge: ceremony.challenge, expires_at: new Date(ceremony.expires) })
+        .onConflictDoNothing()
+        .returning({ challenge: spentChallenges.challenge });
+
+    return spent.length === 1 ? ceremony.challenge : null;
 }
 
 export class CeremonyError extends Error {

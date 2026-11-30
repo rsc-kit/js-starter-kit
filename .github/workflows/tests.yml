@@ -32,6 +32,9 @@ jobs:
           bun run check
           bun run types:check
 
+      - name: Test
+        run: bun test
+
       - name: Boot
         run: |
           bun start &

@@ -95,7 +95,11 @@ export const disable = action.handler(async () => {
 
 export const regenerateRecoveryCodes = action.handler(async () => {
     const user = await signedIn();
-    await saveCodes(user.id, newRecoveryCodes());
+
+    // Codes for a second factor that is not there are codes for nothing.
+    if (user.two_factor_secret) {
+        await saveCodes(user.id, newRecoveryCodes());
+    }
 });
 
 export async function qrCode(): Promise<{ svg: string; url: string } | null> {

@@ -58,5 +58,14 @@ export const revokedSessions = sqliteTable(
     (table) => [index('revoked_sessions_user_issued').on(table.user_id, table.issued_at)],
 );
 
+// Passkey challenges that were answered. The challenge waits in a sealed
+// cookie, and a cookie can be kept and sent again with the answer it was
+// given: what makes a challenge good for one answer is this row, which can
+// go once the challenge would have expired anyway.
+export const spentChallenges = sqliteTable('spent_challenges', {
+    challenge: text().primaryKey(),
+    expires_at: integer({ mode: 'timestamp' }).notNull(),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type PasskeyRow = typeof passkeys.$inferSelect;

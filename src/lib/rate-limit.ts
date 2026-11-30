@@ -59,6 +59,7 @@ export const limits = {
     login: limiter(5),
     twoFactor: limiter(5),
     resetLink: limiter(1),
+    resetRequests: limiter(6),
     verification: limiter(6),
     passwordUpdate: limiter(6),
     passkeyLogin: limiter(10),

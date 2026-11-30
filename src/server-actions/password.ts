@@ -1,6 +1,8 @@
 'use server';
 
+import { refuse } from '@rsc-kit/core/action';
 import { redirect } from '@rsc-kit/core/redirect';
+import { requestClientIp } from '@rsc-kit/core/request';
 import { eq } from 'drizzle-orm';
 import { action } from '@/lib/actions';
 import { back } from '@/lib/back';
@@ -14,21 +16,25 @@ import { flash } from '@rsc-kit/core/flash';
 import { passwordReset } from '@/lib/tokens';
 import { rules } from '@/lib/validation';
 
-/** Fortify's forgot-password: a link, at most one a minute per account. */
-export const email = action.input(rules({ email: ['required', 'email'] })).handler(async ({ input, fieldErrors }) => {
+/**
+ * Fortify's forgot-password: a link, at most one a minute per account, and
+ * six requests a minute from one address - counted before anyone is looked
+ * up. The answer is the same whether or not the address is an account's, or
+ * was sent a link a moment ago: the form is not a way to ask who is here.
+ */
+export const email = action.input(rules({ email: ['required', 'email'] })).handler(async ({ input }) => {
     await requireGuest();
+
+    if (!(await limits.resetRequests.attempt(`reset-requests|${requestClientIp() ?? ''}`)).allowed) {
+        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
+    }
 
     const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });
 
-    if (!user) {
-        return fieldErrors({ email: "We can't find a user with that email address." });
+    if (user && (await limits.resetLink.attempt(`reset|${user.id}`)).allowed) {
+        sendPasswordResetLink(user);
     }
 
-    if (!(await limits.resetLink.attempt(`reset|${user.id}`)).allowed) {
-        return fieldErrors({ email: 'Please wait before retrying.' });
-    }
-
-    sendPasswordResetLink(user);
     await flash('We have emailed your password reset link.');
     await back();
 });

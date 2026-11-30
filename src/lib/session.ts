@@ -21,9 +21,17 @@ export interface SessionData {
     intended?: string;
     /** auth.password_confirmed_at, in ms. */
     confirmedAt?: number;
+    /**
+     * The session the password was confirmed in: the second it began. This
+     * cookie can be kept and sent again, and a confirmation is not to outlive
+     * the session it was given in.
+     */
+    confirmedIn?: number;
     /** login.id / login.remember: a password accepted, a code still owed. */
     loginId?: string;
     loginRemember?: boolean;
+    /** Until when the code may still be given, in ms. */
+    loginExpires?: number;
     /** The passkey challenge waiting for an answer. */
     ceremony?: { challenge: string; kind: 'register' | 'login' | 'confirm'; expires: number };
 }
@@ -45,7 +53,7 @@ export async function session(): Promise<SessionData> {
     const sealed = (await cookies()).get(COOKIE)?.value;
     let data: SessionData = {};
 
-    if (sealed && config.secret.length >= 32) {
+    if (sealed) {
         data = await unsealData<SessionData>(sealed, { password: config.secret, ttl: MAX_AGE }).catch(() => ({}));
     }
 
@@ -73,6 +81,16 @@ export async function updateSession(change: (data: SessionData) => SessionData):
         secure: config.secureCookies,
         maxAge: MAX_AGE,
     });
+}
+
+/** How long a password stands for a login whose two-factor code is still owed. */
+export const LOGIN_PENDING_MS = 10 * 60 * 1000;
+
+/** The login a two-factor code is still owed for, while it may still be given. */
+export async function pendingLogin(): Promise<{ id: string; remember: boolean } | null> {
+    const { loginId, loginRemember, loginExpires } = await session();
+
+    return loginId && loginExpires !== undefined && loginExpires > Date.now() ? { id: loginId, remember: loginRemember ?? false } : null;
 }
 
 /** Forget everything: a logout, or a login starting over. */
