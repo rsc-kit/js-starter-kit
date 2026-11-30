@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from '@rsc-kit/core/redirect';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { action } from '@/lib/actions';
 import { findUser, login } from '@/lib/auth';
 import { db, users } from '@/lib/database';
@@ -39,21 +39,43 @@ export const store = action
                 return fieldErrors({ recovery_code: 'The provided two factor recovery code was invalid.' });
             }
 
-            // Spent: replaced by a new one, as Fortify does.
+            // Spent: replaced by a new one, as Fortify does. Only over the
+            // codes that were read: two requests with one code both found it
+            // unspent, and the second is refused here rather than signed in.
             const remaining = codes.map((code) => (code === used ? newRecoveryCodes(1)[0] : code));
-            await db()
+            const spent = await db()
                 .update(users)
                 .set({ two_factor_recovery_codes: await seal(JSON.stringify(remaining)) })
-                .where(eq(users.id, user.id));
+                .where(and(eq(users.id, user.id), eq(users.two_factor_recovery_codes, user.two_factor_recovery_codes ?? '')))
+                .returning({ id: users.id });
+
+            if (spent.length === 0) {
+                return fieldErrors({ recovery_code: 'The provided two factor recovery code was invalid.' });
+            }
         } else {
             const secret = await secretOf(user);
             const result = secret ? totp.verify(input.code.trim(), secret, user.two_factor_last_used) : null;
 
-            if (!result?.valid) {
+            if (!result?.valid || result.counter === null) {
                 return fieldErrors({ code: 'The provided two factor authentication code was invalid.' });
             }
 
-            await db().update(users).set({ two_factor_last_used: result.counter }).where(eq(users.id, user.id));
+            // Only forward: of two requests with one code, the second finds
+            // the counter already there and is refused.
+            const spent = await db()
+                .update(users)
+                .set({ two_factor_last_used: result.counter })
+                .where(
+                    and(
+                        eq(users.id, user.id),
+                        or(isNull(users.two_factor_last_used), lt(users.two_factor_last_used, result.counter)),
+                    ),
+                )
+                .returning({ id: users.id });
+
+            if (spent.length === 0) {
+                return fieldErrors({ code: 'The provided two factor authentication code was invalid.' });
+            }
         }
 
         await limits.twoFactor.reset(`two-factor|${user.id}`);
