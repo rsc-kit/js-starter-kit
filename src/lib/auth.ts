@@ -8,7 +8,7 @@ import { hash } from './hash';
 import { clearSession } from './session';
 
 /** The signed-in user as the app holds it: the row, without what is secret. */
-export type AuthUser = Omit<UserRow, 'password' | 'two_factor_secret' | 'two_factor_recovery_codes'>;
+export type AuthUser = Omit<UserRow, 'password' | 'two_factor_secret' | 'two_factor_recovery_codes' | 'sessions_valid_from'>;
 
 const cookieBridge = {
     async get(name: string) {
@@ -27,7 +27,7 @@ export async function findUser(id: string | number) {
 }
 
 function withoutSecrets(row: UserRow): AuthUser {
-    const { password: _password, two_factor_secret: _secret, two_factor_recovery_codes: _codes, ...user } = row;
+    const { password: _password, two_factor_secret: _secret, two_factor_recovery_codes: _codes, sessions_valid_from: _from, ...user } = row;
 
     return user;
 }
@@ -46,6 +46,13 @@ export const auth = createAuth<AuthUser>({
         maxAge: 60 * 60 * 2,
         rememberMaxAge: 60 * 60 * 24 * 400,
         cookie: { secure: config.secureCookies, sameSite: 'lax', path: '/' },
+    },
+    // The cookie is the whole session, so nothing can be deleted to end one:
+    // a session is over when it began before the user's sessions_valid_from.
+    validateSession: async ({ uid, issuedAt }) => {
+        const from = (await findUser(uid))?.sessions_valid_from;
+
+        return !from || issuedAt.getTime() >= from.getTime();
     },
     resolveUser: async (id) => {
         const row = await findUser(id);
@@ -91,4 +98,12 @@ export function toUser(user: AuthUser): User {
         created_at: user.created_at.toISOString(),
         updated_at: user.updated_at.toISOString(),
     };
+}
+
+/**
+ * The moment a user's earlier sessions end, to the second a session's start
+ * is kept to: one begun in this same second still counts as after it.
+ */
+export function endingSessionsNow(): Date {
+    return new Date(Math.floor(Date.now() / 1000) * 1000);
 }

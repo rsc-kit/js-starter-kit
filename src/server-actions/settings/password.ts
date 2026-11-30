@@ -3,9 +3,9 @@
 import { fieldErrors, refuse } from '@rsc-kit/core/action';
 import type { FormFields } from '@rsc-kit/core/form';
 import { eq } from 'drizzle-orm';
-import { findUser } from '@/lib/auth';
+import { endingSessionsNow, findUser, login } from '@/lib/auth';
 import { db, users } from '@/lib/database';
-import { requireVerified } from '@/lib/guards';
+import { confirmPassword, requireVerified } from '@/lib/guards';
 import { hash } from '@/lib/hash';
 import { limits } from '@/lib/rate-limit';
 import { rules, validate } from '@/lib/validation';
@@ -33,8 +33,13 @@ export async function update(form: FormFields<'current_password' | 'password' | 
 
     await db()
         .update(users)
-        .set({ password: await hash.make(input.password), updated_at: new Date() })
+        .set({ password: await hash.make(input.password), sessions_valid_from: endingSessionsNow(), updated_at: new Date() })
         .where(eq(users.id, user.id));
+
+    // Every other device is signed out with the old password. This one
+    // begins again, still past password.confirm.
+    await login(user.id);
+    await confirmPassword(signedIn);
 
     return 'Password updated.';
 }

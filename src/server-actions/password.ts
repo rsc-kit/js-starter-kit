@@ -6,6 +6,7 @@ import { action } from '@/lib/actions';
 import { back } from '@/lib/back';
 import { db, users } from '@/lib/database';
 import { confirmPassword, intended, requireGuest, requireUser } from '@/lib/guards';
+import { endingSessionsNow } from '@/lib/auth';
 import { hash } from '@/lib/hash';
 import { sendPasswordResetLink } from '@/lib/mail';
 import { limits, secondsUntil } from '@/lib/rate-limit';
@@ -52,7 +53,7 @@ export const reset = action
 
         await db()
             .update(users)
-            .set({ password: await hash.make(input.password), updated_at: new Date() })
+            .set({ password: await hash.make(input.password), sessions_valid_from: endingSessionsNow(), updated_at: new Date() })
             .where(eq(users.id, user.id));
 
         await flash('Your password has been reset.');

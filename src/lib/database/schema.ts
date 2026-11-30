@@ -14,6 +14,9 @@ export const users = sqliteTable('users', {
     two_factor_confirmed_at: integer({ mode: 'timestamp' }),
     // The TOTP time step of the last code accepted, so no code works twice.
     two_factor_last_used: integer(),
+    // Sessions begun before this are over: set when the password changes,
+    // so a cookie someone else is holding stops working with it.
+    sessions_valid_from: integer({ mode: 'timestamp' }),
     created_at: integer({ mode: 'timestamp' }).notNull(),
     updated_at: integer({ mode: 'timestamp' }).notNull(),
 });
