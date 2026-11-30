@@ -41,5 +41,22 @@ export const passkeys = sqliteTable(
     (table) => [index('passkeys_user_id').on(table.user_id)],
 );
 
+// Sessions ended one at a time. The cookie is the whole session and nothing
+// can be deleted to end it, so a logout is written down here instead: the
+// user and the second the session began name it, as ideal-auth's guide has
+// it, and the row can go once the session would have expired anyway.
+export const revokedSessions = sqliteTable(
+    'revoked_sessions',
+    {
+        id: integer().primaryKey({ autoIncrement: true }),
+        user_id: integer()
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        issued_at: integer({ mode: 'timestamp' }).notNull(),
+        expires_at: integer({ mode: 'timestamp' }).notNull(),
+    },
+    (table) => [index('revoked_sessions_user_issued').on(table.user_id, table.issued_at)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type PasskeyRow = typeof passkeys.$inferSelect;

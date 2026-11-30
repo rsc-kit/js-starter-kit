@@ -1,9 +1,10 @@
 import { cache } from '@rsc-kit/core/cache';
 import { connection, cookies, type CookieOptions } from '@rsc-kit/core/request';
-import { createAuth } from 'ideal-auth';
+import { and, eq, lt } from 'drizzle-orm';
+import { createAuth, type SessionInfo } from 'ideal-auth';
 import type { User } from '@/types';
 import { config } from './config';
-import { db, type UserRow } from './database';
+import { db, revokedSessions, type UserRow } from './database';
 import { hash } from './hash';
 import { clearSession } from './session';
 
@@ -32,6 +33,12 @@ function withoutSecrets(row: UserRow): AuthUser {
     return user;
 }
 
+const SESSION_MAX_AGE = 60 * 60 * 2;
+
+// The session this request arrived with, as ideal-auth read it: kept so a
+// logout can name the one session it ends.
+const arrived = cache((): { session: SessionInfo | null } => ({ session: null }));
+
 /**
  * ideal-auth, with the session in a sealed cookie and the user read from the
  * database on each request, so a rename shows on the next render.
@@ -43,16 +50,31 @@ export const auth = createAuth<AuthUser>({
     session: {
         cookieName: 'kit_auth',
         // Laravel's default session lifetime, and its remember-me.
-        maxAge: 60 * 60 * 2,
+        maxAge: SESSION_MAX_AGE,
         rememberMaxAge: 60 * 60 * 24 * 400,
         cookie: { secure: config.secureCookies, sameSite: 'lax', path: '/' },
     },
-    // The cookie is the whole session, so nothing can be deleted to end one:
-    // a session is over when it began before the user's sessions_valid_from.
-    validateSession: async ({ uid, issuedAt }) => {
+    // The cookie is the whole session, so nothing can be deleted to end one.
+    // A session is over when it began before the user's sessions_valid_from -
+    // every session, after a password change - or when it was logged out of,
+    // which revoked_sessions records for that one session alone.
+    validateSession: async (session) => {
+        const { uid, issuedAt } = session;
         const from = (await findUser(uid))?.sessions_valid_from;
 
-        return !from || issuedAt.getTime() >= from.getTime();
+        if (from && issuedAt.getTime() < from.getTime()) return false;
+
+        const [revoked] = await db()
+            .select({ id: revokedSessions.id })
+            .from(revokedSessions)
+            .where(and(eq(revokedSessions.user_id, Number(uid)), eq(revokedSessions.issued_at, issuedAt)))
+            .limit(1);
+
+        if (revoked) return false;
+
+        arrived().session = session;
+
+        return true;
     },
     resolveUser: async (id) => {
         const row = await findUser(id);
@@ -82,9 +104,37 @@ export async function login(id: number, remember = false): Promise<void> {
     await auth().loginById(String(id), { remember });
 }
 
+/**
+ * Sign out of this session, here and wherever its cookie was copied to: the
+ * cookie is cleared, and the session is written down as ended until it would
+ * have expired. Other devices stay signed in.
+ */
 export async function logout(): Promise<void> {
+    // Reading who is signed in is what has ideal-auth read the session.
+    await auth().check();
+
+    const { session } = arrived();
+
+    if (session) {
+        await db().delete(revokedSessions).where(lt(revokedSessions.expires_at, new Date()));
+        await db().insert(revokedSessions).values({
+            user_id: Number(session.uid),
+            issued_at: session.issuedAt,
+            expires_at: session.expiresAt,
+        });
+    }
+
     await auth().logout();
     await clearSession();
+}
+
+/** Whether this request's session was begun with "remember me": it outlasts a plain one. */
+export async function remembered(): Promise<boolean> {
+    await auth().check();
+
+    const { session } = arrived();
+
+    return session !== null && session.expiresAt.getTime() - Date.now() > SESSION_MAX_AGE * 1000;
 }
 
 /** The user as pages receive it: the `User` type the shared components take. */
