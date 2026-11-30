@@ -2,12 +2,17 @@
 
 import { visit } from "@rsc-kit/core/router";
 import type { Route } from "@rsc-kit/core/routes";
-import { usePasskeyVerify } from "@laravel/passkeys/react";
 import { KeyRound } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
 import InputError from "@/components/input-error";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
+
+const subscribe = () => () => {};
+// The test @laravel/passkeys makes, without loading it to ask. False on the
+// server, where there is no browser: the button appears once hydrated.
+const browserSupported = () => typeof window.PublicKeyCredential === "function";
 
 type Props = {
     routes?: {
@@ -25,18 +30,30 @@ export default function PasskeyVerify({
     loadingLabel,
     separator,
 }: Props = {}) {
-    const { verify, isLoading, error, isSupported } = usePasskeyVerify({
-        ...(routes && {
-            routes: {
-                options: routes.options,
-                submit: routes.submit,
-            },
-        }),
-        onSuccess: (response) => {
+    const isSupported = useSyncExternalStore(subscribe, browserSupported, () => false);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const verify = async () => {
+        setIsLoading(true);
+        setError(null);
+
+        try {
+            // Loaded on the tap. The WebAuthn client was in the sign-in
+            // page's JavaScript for every visitor, and most sign in with a
+            // password.
+            const { Passkeys } = await import("@laravel/passkeys");
+            const response = await Passkeys.verify(routes ? { routes } : {});
+
             // The backend's answer: the url to go on to, after signing in or confirming.
             void visit((response.redirect ?? "/dashboard") as Route);
-        },
-    });
+        } catch (failure) {
+            // Passkeys.verify() throws its own errors with a message to show.
+            setError(failure instanceof Error ? failure.message : "An unknown error occurred.");
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
     if (!isSupported) {
         return null;
