@@ -66,9 +66,12 @@ export const currentUser = cache(async (): Promise<AuthUser | null> => {
     return user ? { ...user, id: Number(user.id) } : null;
 });
 
-/** Sign someone in: a fresh session, with the password just given. */
+/**
+ * Sign someone in: a fresh session. Signing in is not confirming the password -
+ * Laravel's kit asks again at password.confirm, and so does this one.
+ */
 export async function login(id: number, remember = false): Promise<void> {
-    await clearSession({ uid: String(id), confirmedAt: Date.now() });
+    await clearSession({ uid: String(id) });
     await auth().loginById(String(id), { remember });
 }
 

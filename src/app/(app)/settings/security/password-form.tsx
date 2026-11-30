@@ -1,7 +1,7 @@
 "use client";
 
 import { Form } from "@rsc-kit/core/form";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { toast } from "sonner";
 import Heading from "@/components/heading";
 import InputError from "@/components/input-error";
@@ -14,6 +14,10 @@ export function PasswordForm({ passwordRules }: { passwordRules: string }) {
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
     const form = useRef<HTMLFormElement>(null);
+
+    // Unique per mount: a page the visitor left stays mounted, hidden, and
+    // its fields would otherwise share these ids - and take the labels.
+    const id = useId();
 
     return (
         <div className="space-y-6">
@@ -44,12 +48,12 @@ export function PasswordForm({ passwordRules }: { passwordRules: string }) {
                 {({ error, pending, formError }) => (
                     <>
                         <div className="grid gap-2">
-                            <Label htmlFor="current_password">
+                            <Label htmlFor={`${id}-current_password`}>
                                 Current password
                             </Label>
 
                             <PasswordInput
-                                id="current_password"
+                                id={`${id}-current_password`}
                                 ref={currentPasswordInput}
                                 name="current_password"
                                 className="mt-1 block w-full"
@@ -61,10 +65,10 @@ export function PasswordForm({ passwordRules }: { passwordRules: string }) {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="password">New password</Label>
+                            <Label htmlFor={`${id}-password`}>New password</Label>
 
                             <PasswordInput
-                                id="password"
+                                id={`${id}-password`}
                                 ref={passwordInput}
                                 name="password"
                                 className="mt-1 block w-full"
@@ -77,12 +81,12 @@ export function PasswordForm({ passwordRules }: { passwordRules: string }) {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="password_confirmation">
+                            <Label htmlFor={`${id}-password_confirmation`}>
                                 Confirm password
                             </Label>
 
                             <PasswordInput
-                                id="password_confirmation"
+                                id={`${id}-password_confirmation`}
                                 name="password_confirmation"
                                 className="mt-1 block w-full"
                                 autoComplete="new-password"

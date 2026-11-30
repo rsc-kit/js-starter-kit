@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Form } from "@rsc-kit/core/form";
 import { useAction } from "@rsc-kit/core/useAction";
 import { toast } from "sonner";
@@ -22,6 +23,10 @@ export function ProfileForm({ user, mustVerifyEmail, status }: Props) {
     // Its own post, not the form's: the backend answers with the status.
     const resend = useAction(verification.send);
 
+    // Unique per mount: a page the visitor left stays mounted, hidden, and
+    // its fields would otherwise share these ids - and take the labels.
+    const id = useId();
+
     return (
         <div className="space-y-6">
             <Heading
@@ -39,10 +44,10 @@ export function ProfileForm({ user, mustVerifyEmail, status }: Props) {
                 {({ pending, error, formError }) => (
                     <>
                         <div className="grid gap-2">
-                            <Label htmlFor="name">Name</Label>
+                            <Label htmlFor={`${id}-name`}>Name</Label>
 
                             <Input
-                                id="name"
+                                id={`${id}-name`}
                                 className="mt-1 block w-full"
                                 defaultValue={user.name}
                                 name="name"
@@ -58,10 +63,10 @@ export function ProfileForm({ user, mustVerifyEmail, status }: Props) {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="email">Email address</Label>
+                            <Label htmlFor={`${id}-email`}>Email address</Label>
 
                             <Input
-                                id="email"
+                                id={`${id}-email`}
                                 type="email"
                                 className="mt-1 block w-full"
                                 defaultValue={user.email}

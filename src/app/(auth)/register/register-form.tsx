@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Form } from "@rsc-kit/core/form";
 import { Honeypot } from "@rsc-kit/core/honeypot";
 import InputError from "@/components/input-error";
@@ -12,15 +13,19 @@ import { Spinner } from "@/components/ui/spinner";
 import * as registration from "@/server-actions/registration";
 
 export function RegisterForm({ passwordRules }: { passwordRules: string }) {
+    // Unique per mount: a page the visitor left stays mounted, hidden, and
+    // its fields would otherwise share these ids - and take the labels.
+    const id = useId();
+
     return (
         <Form action={registration.store} className="flex flex-col gap-6">
             {({ pending, error, formError }) => (
                 <>
                     <div className="grid gap-6">
                         <div className="grid gap-2">
-                            <Label htmlFor="name">Name</Label>
+                            <Label htmlFor={`${id}-name`}>Name</Label>
                             <Input
-                                id="name"
+                                id={`${id}-name`}
                                 type="text"
                                 required
                                 autoFocus
@@ -36,9 +41,9 @@ export function RegisterForm({ passwordRules }: { passwordRules: string }) {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="email">Email address</Label>
+                            <Label htmlFor={`${id}-email`}>Email address</Label>
                             <Input
-                                id="email"
+                                id={`${id}-email`}
                                 type="email"
                                 required
                                 tabIndex={2}
@@ -50,9 +55,9 @@ export function RegisterForm({ passwordRules }: { passwordRules: string }) {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
+                            <Label htmlFor={`${id}-password`}>Password</Label>
                             <PasswordInput
-                                id="password"
+                                id={`${id}-password`}
                                 required
                                 tabIndex={3}
                                 autoComplete="new-password"
@@ -64,11 +69,11 @@ export function RegisterForm({ passwordRules }: { passwordRules: string }) {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="password_confirmation">
+                            <Label htmlFor={`${id}-password_confirmation`}>
                                 Confirm password
                             </Label>
                             <PasswordInput
-                                id="password_confirmation"
+                                id={`${id}-password_confirmation`}
                                 required
                                 tabIndex={4}
                                 autoComplete="new-password"

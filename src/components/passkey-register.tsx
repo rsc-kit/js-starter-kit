@@ -1,7 +1,7 @@
 'use client';
 
 import { usePasskeyRegister } from '@laravel/passkeys/react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,10 @@ type Props = {
 };
 
 export default function PasskeyRegistration({ onSuccess }: Props) {
+    // Unique per mount: a page the visitor left stays mounted, hidden, and
+    // its fields would otherwise share these ids - and take the labels.
+    const id = useId();
+
     const [name, setName] = useState(() => {
         // Rendered on the server too, where there is no browser to name.
         if (typeof navigator === 'undefined') {
@@ -85,9 +89,9 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
             className="space-y-4 rounded-lg border border-border bg-muted/50 p-4"
         >
             <div className="grid gap-2">
-                <Label htmlFor="passkey-name">Passkey name</Label>
+                <Label htmlFor={`${id}-passkey-name`}>Passkey name</Label>
                 <Input
-                    id="passkey-name"
+                    id={`${id}-passkey-name`}
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
