@@ -9,7 +9,7 @@
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
         "@fontsource/instrument-serif": "^5.3.0",
         "@laravel/passkeys": "^0.2.0",
-        "@rsc-kit/core": "^0.49.2",
+        "@rsc-kit/core": "^0.50.0",
         "@simplewebauthn/server": "^14.1.0",
         "@tailwindcss/vite": "^4.1.11",
         "@types/react": "^19.2.0",
@@ -35,7 +35,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@rsc-kit/mcp": "^0.49.2",
+        "@rsc-kit/mcp": "^0.50.0",
         "@types/bun": "^1.4.5",
         "@types/node": "^24.0.0",
         "@types/nodemailer": "^8.0.2",
@@ -46,7 +46,7 @@
         "oxc-transform-react": "^0.156.0",
         "oxlint": "^1.81.0",
         "oxlint-tsgolint": "^7.0.2003",
-        "rsc-kit": "^0.49.2",
+        "rsc-kit": "^0.50.0",
         "vite": "^8.0.0",
       },
       "optionalDependencies": {
@@ -319,9 +319,9 @@
 
     "@rollup/rollup-win32-x64-msvc": ["@rollup/rollup-win32-x64-msvc@4.9.5", "", { "os": "win32", "cpu": "x64" }, "sha512-1q+mykKE3Vot1kaFJIDoUFv5TuW+QQVaf2FmTT9krg86pQrGStOSJJ0Zil7CFagyxDuouTepzt5Y5TVzyajOdQ=="],
 
-    "@rsc-kit/core": ["@rsc-kit/core@0.49.2", "", { "dependencies": { "json-schema-to-standard": "^0.1.0" }, "peerDependencies": { "@vitejs/plugin-rsc": "^0.5.38", "nuqs": ">=2.4.0", "react": "^19.2.3", "react-dom": "^19.2.3", "vite": "^8.0.0" }, "optionalPeers": ["@vitejs/plugin-rsc", "nuqs", "vite"], "bin": { "rsc-kit-typegen": "dist/typegen.js", "rsc-kit-conformance": "dist/conformance.js" } }, "sha512-qPCQ3e7ISOw6wKl78wGy8KgpvUNgik2+80XF1uaGB3LdWBPspkDpkW5slVoO5O2f31CIkJM+jWAqW4ZtVarlww=="],
+    "@rsc-kit/core": ["@rsc-kit/core@0.50.0", "", { "dependencies": { "json-schema-to-standard": "^0.1.0" }, "peerDependencies": { "@vitejs/plugin-rsc": "^0.5.38", "nuqs": ">=2.4.0", "react": "^19.2.3", "react-dom": "^19.2.3", "vite": "^8.0.0" }, "optionalPeers": ["@vitejs/plugin-rsc", "nuqs", "vite"], "bin": { "rsc-kit-typegen": "dist/typegen.js", "rsc-kit-conformance": "dist/conformance.js" } }, "sha512-+5V3edyPA2Q9UKWOu0wjEYT0wuUV2U1tgNj1lIHdSfJAMzBcbWH5OpQ5E28Jj/OWdQkK2HjHr6dOj2RbMIFOZw=="],
 
-    "@rsc-kit/mcp": ["@rsc-kit/mcp@0.49.2", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.30.0", "create-rsc-kit": "^0.49.2", "zod": "^3.25" }, "bin": { "rsc-kit-mcp": "dist/index.js" } }, "sha512-ZF9F90qMXgTiDpdhfH+uF1x2Xqub65xviw91zBjRyAUWlMAyAEX8k/sIqhqfcuecyc+BWgOhCMGsyQxJwzp1vw=="],
+    "@rsc-kit/mcp": ["@rsc-kit/mcp@0.50.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.30.0", "create-rsc-kit": "^0.50.0", "zod": "^3.25" }, "bin": { "rsc-kit-mcp": "dist/index.js" } }, "sha512-KQx6j48GGG4lBI/UMPkJu+uWpxX2H1teT3Aqe7J6uPQr5hdBU8bOTRmFonKhCWRhpHDEes1oD0SivI1vrghpfg=="],
 
     "@simplewebauthn/browser": ["@simplewebauthn/browser@13.3.0", "", {}, "sha512-BE/UWv6FOToAdVk0EokzkqQQDOWtNydYlY6+OrmiZ5SCNmb41VehttboTetUM3T/fr6EAFYVXjz4My2wg230rQ=="],
 
@@ -461,7 +461,7 @@
 
     "cors": ["cors@2.8.6", "", { "dependencies": { "object-assign": "^4", "vary": "^1" } }, "sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw=="],
 
-    "create-rsc-kit": ["create-rsc-kit@0.49.2", "", { "bin": { "create-rsc-kit": "dist/index.js" } }, "sha512-JuMUoRJuTR/Er+JmKfSzdn3Ul8W9+U8/FamydyFgu/LwIU6GUgQKmajihjG9nTsWMEa60pYZiIz+tDHsaac+xg=="],
+    "create-rsc-kit": ["create-rsc-kit@0.50.0", "", { "bin": { "create-rsc-kit": "dist/index.js" } }, "sha512-GTYNEb80Y5b0SpruBn4aCvaVfB6Tp5pZ4rPEinqWK8KOSZPMa3/nx2OvDxOZB+GUxpBA1pextqh1nkjrmrYHWg=="],
 
     "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
@@ -727,7 +727,7 @@
 
     "router": ["router@2.3.0", "", { "dependencies": { "debug": "^4.4.0", "depd": "^2.0.0", "is-promise": "^4.0.0", "parseurl": "^1.3.3", "path-to-regexp": "^8.0.0" } }, "sha512-bpowRfGjEPe8t9R6fJIzhwmyCGAXwKvxBUsgJm+bJukwdcWmUXbMo7p22w7aYmQBPQTUMNqMV39YX0kMou3z8w=="],
 
-    "rsc-kit": ["rsc-kit@0.49.2", "", { "dependencies": { "@rsc-kit/core": "^0.49.2", "create-rsc-kit": "^0.49.2" }, "bin": { "rsc-kit": "dist/index.js" } }, "sha512-WPdjNAfkU+OAu7v9KowWK78Uy0CB77t8CejQBW0maFrZrVHQXH1O+9u//ekbRwzltn053/83EIDn117+zlmM6Q=="],
+    "rsc-kit": ["rsc-kit@0.50.0", "", { "dependencies": { "@rsc-kit/core": "^0.50.0", "create-rsc-kit": "^0.50.0" }, "bin": { "rsc-kit": "dist/index.js" } }, "sha512-qM6KX2a8gCtBS8l734gJJa0omx2UMLcKyg9bG/0LqX7Sh4N9pkYHm/mG7elmR7N6T7E22FJVTNS+fLIuNCnW1Q=="],
 
     "safer-buffer": ["safer-buffer@2.1.2", "", {}, "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg=="],
 
