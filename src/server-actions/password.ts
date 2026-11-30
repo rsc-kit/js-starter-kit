@@ -8,7 +8,7 @@ import { db, users } from '@/lib/database';
 import { confirmPassword, intended, requireGuest, requireUser } from '@/lib/guards';
 import { hash } from '@/lib/hash';
 import { sendPasswordResetLink } from '@/lib/mail';
-import { limits } from '@/lib/rate-limit';
+import { limits, secondsUntil } from '@/lib/rate-limit';
 import { flash } from '@rsc-kit/core/flash';
 import { passwordReset } from '@/lib/tokens';
 import { rules } from '@/lib/validation';
@@ -62,6 +62,14 @@ export const reset = action
 /** Asked for again before the security settings, for three hours. */
 export const confirm = action.input(rules({ password: ['required'] })).handler(async ({ input, fieldErrors }) => {
     const signedIn = await requireUser();
+
+    // A session someone else is holding is not a place to guess from.
+    const attempt = await limits.passwordConfirm.attempt(`confirm|${signedIn.id}`);
+
+    if (!attempt.allowed) {
+        return fieldErrors({ password: `Too many attempts. Please try again in ${secondsUntil(attempt.resetAt)} seconds.` });
+    }
+
     const user = await db().query.users.findFirst({ where: { id: signedIn.id } });
 
     if (!user || !(await hash.verify(input.password, user.password))) {

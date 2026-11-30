@@ -1,4 +1,5 @@
 import { currentUser, type AuthUser } from './auth';
+import { passwordRecentlyConfirmed } from './guards';
 import { CeremonyError } from './passkeys';
 
 /**
@@ -22,6 +23,21 @@ export async function signedIn(): Promise<AuthUser> {
 
     if (!user) {
         throw new CeremonyError('Unauthenticated.', 401);
+    }
+
+    return user;
+}
+
+/**
+ * Signed in, and the password given in the last three hours. A passkey is a
+ * way in that outlives the password, and the page that offers one asks for
+ * this - but the page is not the only thing that can post here.
+ */
+export async function confirmed(): Promise<AuthUser> {
+    const user = await signedIn();
+
+    if (!(await passwordRecentlyConfirmed(user))) {
+        throw new CeremonyError('Confirm your password to add a passkey.', 403);
     }
 
     return user;

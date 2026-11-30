@@ -10,6 +10,7 @@ import { findUser, logout } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { requireUser, requireVerified } from '@/lib/guards';
 import { hash } from '@/lib/hash';
+import { limits, secondsUntil } from '@/lib/rate-limit';
 import { rules, validate } from '@/lib/validation';
 
 const profile = rules({ name: ['required', 'max:255'], email: ['required', 'email', 'max:255'] });
@@ -49,6 +50,12 @@ export async function update(form: FormFields<'name' | 'email'>): Promise<string
 
 export const destroy = action.input(rules({ password: ['required'] })).handler(async ({ input, fieldErrors }) => {
     const signedIn = await requireVerified();
+    const attempt = await limits.accountDelete.attempt(`delete|${signedIn.id}`);
+
+    if (!attempt.allowed) {
+        return fieldErrors({ password: `Too many attempts. Please try again in ${secondsUntil(attempt.resetAt)} seconds.` });
+    }
+
     const user = await findUser(signedIn.id);
 
     if (!user || !(await hash.verify(input.password, user.password))) {
