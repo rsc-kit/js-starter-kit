@@ -30,6 +30,18 @@ export const config = {
 
         return secret;
     },
+    /** APP_ENV, as Laravel reads it: unset is production. */
+    get production(): boolean {
+        return (process.env.APP_ENV || 'production') === 'production';
+    },
+    /**
+     * The shortest password accepted: 12 in production, 8 elsewhere - the
+     * Laravel kit's Password::defaults() length, without its complexity
+     * rules, which NIST 800-63B advises against.
+     */
+    get passwordMin(): number {
+        return this.production ? 12 : 8;
+    },
     /** Cookies are Secure when the app is served over https. */
     get secureCookies(): boolean {
         return this.url.startsWith('https://');

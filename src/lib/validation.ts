@@ -1,5 +1,6 @@
 import { fieldErrors } from '@rsc-kit/core/action';
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema';
+import { config } from '@/lib/config';
 
 /**
  * Laravel's validation rules and messages, as a Standard Schema an action
@@ -12,7 +13,7 @@ import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema';
  * the rules this kit uses; a field with no rules is passed through, so a form
  * can still name it in error().
  */
-type Rule = 'required' | 'email' | 'confirmed' | 'lowercase' | `min:${number}` | `max:${number}`;
+type Rule = 'required' | 'email' | 'confirmed' | 'lowercase' | 'password' | `min:${number}` | `max:${number}`;
 
 type Values<K extends string> = { [P in K]: string };
 
@@ -45,7 +46,8 @@ function check(field: string, value: string, rule: Rule, all: Record<string, str
         return all[`${field}_confirmation`] === value ? null : `The ${name} field confirmation does not match.`;
     }
 
-    const [kind, size] = rule.split(':') as ['min' | 'max', string];
+    // config.passwordMin, read at check time: 12 in production, 8 elsewhere.
+    const [kind, size] = rule === 'password' ? ['min', String(config.passwordMin)] : rule.split(':') as ['min' | 'max', string];
     const length = Array.from(value).length;
 
     if (kind === 'min' && length < Number(size)) {

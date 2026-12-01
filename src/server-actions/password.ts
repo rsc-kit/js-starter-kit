@@ -44,7 +44,7 @@ export const reset = action
         rules({
             token: ['required'],
             email: ['required', 'email'],
-            password: ['required', 'min:8', 'confirmed'],
+            password: ['required', 'password', 'confirmed'],
             password_confirmation: [],
         }),
     )

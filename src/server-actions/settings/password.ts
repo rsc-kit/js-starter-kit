@@ -12,7 +12,7 @@ import { rules, validate } from '@/lib/validation';
 
 const passwords = rules({
     current_password: ['required'],
-    password: ['required', 'min:8', 'confirmed'],
+    password: ['required', 'password', 'confirmed'],
     password_confirmation: [],
 });
 

@@ -14,7 +14,7 @@ export const store = action
         rules({
             name: ['required', 'max:255'],
             email: ['required', 'email', 'max:255'],
-            password: ['required', 'min:8', 'confirmed'],
+            password: ['required', 'password', 'confirmed'],
             password_confirmation: [],
         }),
     )

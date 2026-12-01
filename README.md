@@ -58,6 +58,9 @@ bun start
 `APP_URL` to the address visitors use, since links and passkeys are bound to
 it and cookies are marked secure when it is `https`, and `IDEAL_AUTH_SECRET`
 to at least 32 random characters. `PORT` is where it listens, 3000 by default.
+`APP_ENV` is `production` unless set: a password is then at least 12
+characters, as the Laravel kit's are in production; `local`, as `.env.example`
+has it, accepts 8.
 
 Rate limits are kept in memory, so they are per process. Run more than one,
 and give `src/lib/rate-limit.ts` a shared store.
