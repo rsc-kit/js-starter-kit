@@ -9,7 +9,7 @@
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
         "@fontsource/instrument-serif": "^5.3.0",
         "@laravel/passkeys": "^0.2.0",
-        "@rsc-kit/core": "^0.50.0",
+        "@rsc-kit/core": "^0.51.0",
         "@simplewebauthn/server": "^14.1.0",
         "@tailwindcss/vite": "^4.1.11",
         "@types/react": "^19.2.0",
@@ -35,7 +35,7 @@
         "typescript": "^7.0.2",
       },
       "devDependencies": {
-        "@rsc-kit/mcp": "^0.50.0",
+        "@rsc-kit/mcp": "^0.51.0",
         "@types/bun": "^1.4.5",
         "@types/node": "^24.0.0",
         "@types/nodemailer": "^8.0.2",
@@ -319,9 +319,9 @@
 
     "@rollup/rollup-win32-x64-msvc": ["@rollup/rollup-win32-x64-msvc@4.9.5", "", { "os": "win32", "cpu": "x64" }, "sha512-1q+mykKE3Vot1kaFJIDoUFv5TuW+QQVaf2FmTT9krg86pQrGStOSJJ0Zil7CFagyxDuouTepzt5Y5TVzyajOdQ=="],
 
-    "@rsc-kit/core": ["@rsc-kit/core@0.50.0", "", { "dependencies": { "json-schema-to-standard": "^0.1.0" }, "peerDependencies": { "@vitejs/plugin-rsc": "^0.5.38", "nuqs": ">=2.4.0", "react": "^19.2.3", "react-dom": "^19.2.3", "vite": "^8.0.0" }, "optionalPeers": ["@vitejs/plugin-rsc", "nuqs", "vite"], "bin": { "rsc-kit-typegen": "dist/typegen.js", "rsc-kit-conformance": "dist/conformance.js" } }, "sha512-+5V3edyPA2Q9UKWOu0wjEYT0wuUV2U1tgNj1lIHdSfJAMzBcbWH5OpQ5E28Jj/OWdQkK2HjHr6dOj2RbMIFOZw=="],
+    "@rsc-kit/core": ["@rsc-kit/core@0.51.0", "", { "dependencies": { "json-schema-to-standard": "^0.1.0" }, "peerDependencies": { "@vitejs/plugin-rsc": "^0.5.38", "nuqs": ">=2.4.0", "react": "^19.2.3", "react-dom": "^19.2.3", "vite": "^8.0.0", "web-vitals": ">=4.0.0" }, "optionalPeers": ["@vitejs/plugin-rsc", "nuqs", "vite", "web-vitals"], "bin": { "rsc-kit-typegen": "dist/typegen.js", "rsc-kit-conformance": "dist/conformance.js" } }, "sha512-CLbtP99A6O1HRb6Lo4cH3PoXmUmSZR8amhidl9ErmTtMqQuKQJ6EVzCsWNP6AgkRf58De5PWXOI+sTSpPPTf/w=="],
 
-    "@rsc-kit/mcp": ["@rsc-kit/mcp@0.50.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.30.0", "create-rsc-kit": "^0.50.0", "zod": "^3.25" }, "bin": { "rsc-kit-mcp": "dist/index.js" } }, "sha512-KQx6j48GGG4lBI/UMPkJu+uWpxX2H1teT3Aqe7J6uPQr5hdBU8bOTRmFonKhCWRhpHDEes1oD0SivI1vrghpfg=="],
+    "@rsc-kit/mcp": ["@rsc-kit/mcp@0.51.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "create-rsc-kit": "^0.51.0", "zod": "^3.25" }, "bin": { "rsc-kit-mcp": "dist/index.js" } }, "sha512-NzGlc2mt61LT/66Xej3ckxRMgu4ylCXSxlVETnCUk9/XVoO4HDIH095HbcR0cANg+epV5PKaxSAkD5LHUuLLYQ=="],
 
     "@simplewebauthn/browser": ["@simplewebauthn/browser@13.3.0", "", {}, "sha512-BE/UWv6FOToAdVk0EokzkqQQDOWtNydYlY6+OrmiZ5SCNmb41VehttboTetUM3T/fr6EAFYVXjz4My2wg230rQ=="],
 
@@ -461,7 +461,7 @@
 
     "cors": ["cors@2.8.6", "", { "dependencies": { "object-assign": "^4", "vary": "^1" } }, "sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw=="],
 
-    "create-rsc-kit": ["create-rsc-kit@0.50.0", "", { "bin": { "create-rsc-kit": "dist/index.js" } }, "sha512-GTYNEb80Y5b0SpruBn4aCvaVfB6Tp5pZ4rPEinqWK8KOSZPMa3/nx2OvDxOZB+GUxpBA1pextqh1nkjrmrYHWg=="],
+    "create-rsc-kit": ["create-rsc-kit@0.51.0", "", { "bin": { "create-rsc-kit": "dist/index.js" } }, "sha512-OwB+p6e0Us2XM0E32ldJ2PR8O3mqTPylPw7UwL6c5ggOE4WaXT3CzxOS33x9xK+9vl0Xit5GMI6+AcdP6DAEKA=="],
 
     "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
@@ -838,6 +838,10 @@
     "express/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
     "negotiator/content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
+
+    "rsc-kit/@rsc-kit/core": ["@rsc-kit/core@0.50.0", "", { "dependencies": { "json-schema-to-standard": "^0.1.0" }, "peerDependencies": { "@vitejs/plugin-rsc": "^0.5.38", "nuqs": ">=2.4.0", "react": "^19.2.3", "react-dom": "^19.2.3", "vite": "^8.0.0" }, "optionalPeers": ["@vitejs/plugin-rsc", "nuqs", "vite"], "bin": { "rsc-kit-typegen": "dist/typegen.js", "rsc-kit-conformance": "dist/conformance.js" } }, "sha512-+5V3edyPA2Q9UKWOu0wjEYT0wuUV2U1tgNj1lIHdSfJAMzBcbWH5OpQ5E28Jj/OWdQkK2HjHr6dOj2RbMIFOZw=="],
+
+    "rsc-kit/create-rsc-kit": ["create-rsc-kit@0.50.0", "", { "bin": { "create-rsc-kit": "dist/index.js" } }, "sha512-GTYNEb80Y5b0SpruBn4aCvaVfB6Tp5pZ4rPEinqWK8KOSZPMa3/nx2OvDxOZB+GUxpBA1pextqh1nkjrmrYHWg=="],
 
     "tsyringe/tslib": ["tslib@1.14.1", "", {}, "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="],
 
