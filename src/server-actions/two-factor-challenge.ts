@@ -2,21 +2,19 @@
 
 import { redirect } from '@rsc-kit/core/redirect';
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
-import { action } from '@/lib/actions';
+import { guest } from '@/lib/actions';
 import { findUser, login } from '@/lib/auth';
 import { db, users } from '@/lib/database';
-import { intended, requireGuest } from '@/lib/guards';
+import { intended } from '@/lib/guards';
 import { limits, secondsUntil } from '@/lib/rate-limit';
 import { pendingLogin } from '@/lib/session';
 import { matchRecoveryCode, newRecoveryCodes, recoveryCodesOf, seal, secretOf, totp } from '@/lib/two-factor-secrets';
 import { rules } from '@/lib/validation';
 
 /** The second half of a login: a code from the app, or a recovery code. */
-export const store = action
+export const store = guest
     .input(rules({ code: [], recovery_code: [] }))
     .handler(async ({ input, fieldErrors }) => {
-        await requireGuest();
-
         // Ten minutes from the password: the cookie that says it was given
         // is not a way in to keep for later.
         const pending = await pendingLogin();

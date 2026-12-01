@@ -16,7 +16,12 @@ const passwords = rules({
     password_confirmation: [],
 });
 
-/** A plain function, as profile's update is: the form toasts what it returns. */
+/**
+ * A plain function, as profile's update is, so it asks for its user itself
+ * rather than through the `verified` client: the form is the Laravel kit's,
+ * byte for byte, and toasts the string it returns, where a client-built
+ * action answers `{ data }`.
+ */
 export async function update(form: FormFields<'current_password' | 'password' | 'password_confirmation'>): Promise<string> {
     const input = await validate(passwords, form);
     const signedIn = await requireVerified();

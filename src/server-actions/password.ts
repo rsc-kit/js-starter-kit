@@ -4,10 +4,10 @@ import { refuse } from '@rsc-kit/core/action';
 import { redirect } from '@rsc-kit/core/redirect';
 import { requestClientIp } from '@rsc-kit/core/request';
 import { eq } from 'drizzle-orm';
-import { action } from '@/lib/actions';
+import { authed, guest } from '@/lib/actions';
 import { back } from '@/lib/back';
 import { db, users } from '@/lib/database';
-import { confirmPassword, intended, requireGuest, requireUser } from '@/lib/guards';
+import { confirmPassword, intended } from '@/lib/guards';
 import { endingSessionsNow } from '@/lib/auth';
 import { hash } from '@/lib/hash';
 import { sendPasswordResetLink } from '@/lib/mail';
@@ -22,9 +22,7 @@ import { rules } from '@/lib/validation';
  * up. The answer is the same whether or not the address is an account's, or
  * was sent a link a moment ago: the form is not a way to ask who is here.
  */
-export const email = action.input(rules({ email: ['required', 'email'] })).handler(async ({ input }) => {
-    await requireGuest();
-
+export const email = guest.input(rules({ email: ['required', 'email'] })).handler(async ({ input }) => {
     if (!(await limits.resetRequests.attempt(`reset-requests|${requestClientIp() ?? ''}`)).allowed) {
         refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
     }
@@ -39,7 +37,7 @@ export const email = action.input(rules({ email: ['required', 'email'] })).handl
     await back();
 });
 
-export const reset = action
+export const reset = guest
     .input(
         rules({
             token: ['required'],
@@ -49,8 +47,6 @@ export const reset = action
         }),
     )
     .handler(async ({ input, fieldErrors }) => {
-        await requireGuest();
-
         const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });
 
         if (!user || !passwordReset.verify(input.token, user)) {
@@ -67,8 +63,7 @@ export const reset = action
     });
 
 /** Asked for again before the security settings, for three hours. */
-export const confirm = action.input(rules({ password: ['required'] })).handler(async ({ input, fieldErrors }) => {
-    const signedIn = await requireUser();
+export const confirm = authed.input(rules({ password: ['required'] })).handler(async ({ input, ctx: { user: signedIn }, fieldErrors }) => {
 
     // A session someone else is holding is not a place to guess from.
     const attempt = await limits.passwordConfirm.attempt(`confirm|${signedIn.id}`);

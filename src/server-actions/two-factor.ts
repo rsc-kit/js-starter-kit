@@ -2,7 +2,7 @@
 
 import { revalidate } from '@rsc-kit/core/revalidate';
 import { eq } from 'drizzle-orm';
-import { action } from '@/lib/actions';
+import { confirmed } from '@/lib/actions';
 import { findUser } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { requirePasswordConfirmed } from '@/lib/guards';
@@ -19,10 +19,10 @@ import { rules } from '@/lib/validation';
 
 /**
  * Two-factor settings. Every one asks for a recently confirmed password
- * first, and sends the visitor to give it when it is not.
- *
- * The forms post to actions; the setup modal reads the QR code, the key and
- * the recovery codes by calling the three plain functions at the bottom.
+ * first, and sends the visitor to give it when it is not: the forms' actions
+ * through the `confirmed` client, and the three plain functions at the
+ * bottom - which the setup modal calls for the QR code, the key and the
+ * recovery codes, and which are reads rather than forms - by asking here.
  */
 async function signedIn() {
     const user = await findUser((await requirePasswordConfirmed()).id);
@@ -42,8 +42,7 @@ async function saveCodes(id: number, codes: string[]) {
 }
 
 /** A secret and recovery codes, not yet confirmed: the modal asks for a code next. */
-export const enable = action.handler(async () => {
-    const user = await signedIn();
+export const enable = confirmed.handler(async ({ ctx: { user } }) => {
 
     if (!user.two_factor_confirmed_at) {
         await db()
@@ -60,8 +59,7 @@ export const enable = action.handler(async () => {
     revalidate('page');
 });
 
-export const confirm = action.input(rules({ code: ['required'] })).handler(async ({ input, fieldErrors }) => {
-    const user = await signedIn();
+export const confirm = confirmed.input(rules({ code: ['required'] })).handler(async ({ input, ctx: { user }, fieldErrors }) => {
     const secret = await secretOf(user);
     const result = secret ? totp.verify(input.code.trim(), secret, user.two_factor_last_used) : null;
 
@@ -77,8 +75,7 @@ export const confirm = action.input(rules({ code: ['required'] })).handler(async
     revalidate('page');
 });
 
-export const disable = action.handler(async () => {
-    const user = await signedIn();
+export const disable = confirmed.handler(async ({ ctx: { user } }) => {
 
     await db()
         .update(users)
@@ -93,8 +90,7 @@ export const disable = action.handler(async () => {
     revalidate('page');
 });
 
-export const regenerateRecoveryCodes = action.handler(async () => {
-    const user = await signedIn();
+export const regenerateRecoveryCodes = confirmed.handler(async ({ ctx: { user } }) => {
 
     // Codes for a second factor that is not there are codes for nothing.
     if (user.two_factor_secret) {

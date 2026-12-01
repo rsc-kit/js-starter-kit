@@ -1,15 +1,14 @@
 'use server';
 
 import { redirect } from '@rsc-kit/core/redirect';
-import { action } from '@/lib/actions';
+import { guest } from '@/lib/actions';
 import { login } from '@/lib/auth';
 import { db, users } from '@/lib/database';
-import { requireGuest } from '@/lib/guards';
 import { hash } from '@/lib/hash';
 import { sendEmailVerification } from '@/lib/mail';
 import { rules } from '@/lib/validation';
 
-export const store = action
+export const store = guest
     .input(
         rules({
             name: ['required', 'max:255'],
@@ -19,8 +18,6 @@ export const store = action
         }),
     )
     .handler(async ({ input, fieldErrors }) => {
-        await requireGuest();
-
         const email = input.email.trim().toLowerCase();
 
         if (await db().query.users.findFirst({ where: { email } })) {

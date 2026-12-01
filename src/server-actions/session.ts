@@ -3,21 +3,19 @@
 import { redirect } from '@rsc-kit/core/redirect';
 import { requestClientIp } from '@rsc-kit/core/request';
 import { eq } from 'drizzle-orm';
-import { action } from '@/lib/actions';
+import { action, guest } from '@/lib/actions';
 import { login, logout } from '@/lib/auth';
 import { db, users } from '@/lib/database';
-import { intended, requireGuest } from '@/lib/guards';
+import { intended } from '@/lib/guards';
 import { dummyHash, hash } from '@/lib/hash';
 import { limits, secondsUntil } from '@/lib/rate-limit';
 import { clearSession, LOGIN_PENDING_MS, session } from '@/lib/session';
 import { rules } from '@/lib/validation';
 
 /** Fortify's login: five tries a minute per address and IP, then a wait. */
-export const store = action
+export const store = guest
     .input(rules({ email: ['required', 'email'], password: ['required'], remember: [] }))
     .handler(async ({ input, fieldErrors }) => {
-        await requireGuest();
-
         const email = input.email.trim().toLowerCase();
         const key = `${email}|${requestClientIp() ?? ''}`;
         const attempt = await limits.login.attempt(key);

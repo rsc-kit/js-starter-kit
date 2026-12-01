@@ -2,16 +2,14 @@
 
 import { refuse } from '@rsc-kit/core/action';
 import { redirect } from '@rsc-kit/core/redirect';
-import { action } from '@/lib/actions';
+import { authed } from '@/lib/actions';
 import { back } from '@/lib/back';
-import { requireUser } from '@/lib/guards';
 import { sendEmailVerification } from '@/lib/mail';
 import { limits } from '@/lib/rate-limit';
 import { flash } from '@rsc-kit/core/flash';
 
 /** Another verification link, six a minute at most. */
-export const send = action.handler(async () => {
-    const user = await requireUser();
+export const send = authed.handler(async ({ ctx: { user } }) => {
 
     if (user.email_verified_at) {
         redirect('/dashboard');
