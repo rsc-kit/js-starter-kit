@@ -18,15 +18,8 @@ const env = readFileSync('.env', 'utf8').replace(/^(\w+)=[ \t]*$/gm, (line, name
 
 writeFileSync('.env', env);
 
-// Bun unless the setup itself was started by Node: `npm run setup` builds
-// for Node, `bun run setup` for Bun.
+// Bun unless the setup itself was started by Node. No build: `dev` writes the
+// server-action stubs as it starts, and a build is for when the app is deployed.
 const bun = Boolean(process.versions.bun) || process.env.npm_config_user_agent?.startsWith('bun');
-const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
 
-if (bun) {
-    run('bun', ['install']);
-    run('bun', ['run', 'build']);
-} else {
-    run('npm', ['install']);
-    run('npm', ['run', 'build:node']);
-}
+execFileSync(bun ? 'bun' : 'npm', ['install'], { stdio: 'inherit' });

@@ -27,7 +27,7 @@ unset, emails, including verification and reset links, are written to the dev
 server's output.
 
 Cloned rather than created, run `bun install && bun run setup` first: it
-writes `.env` with a fresh secret and builds the app.
+writes `.env` with a fresh secret and installs the dependencies.
 
 The guide is at
 [docs.rsc-kit.dev/hosts/js/starter-kit](https://docs.rsc-kit.dev/hosts/js/starter-kit/).
