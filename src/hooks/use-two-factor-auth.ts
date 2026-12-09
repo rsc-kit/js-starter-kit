@@ -1,4 +1,4 @@
-import { isRedirected } from '@rsc-kit/core/errors';
+import type { ActionResult } from '@rsc-kit/core/action';
 import { useCallback, useState } from 'react';
 import * as twoFactor from '@/server-actions/two-factor';
 import type { TwoFactorSecretKey, TwoFactorSetupData } from '@/types/auth';
@@ -20,16 +20,23 @@ export type UseTwoFactorAuthReturn = {
 
 /**
  * The backend's answer, or a failure: a call the password confirmation turned
- * away is on its way to /user/confirm-password, and has no answer to show.
+ * away is on its way to /user/confirm-password, and has no answer to show, and
+ * a refused one has only its message.
  */
-async function ask<T>(call: () => Promise<unknown>): Promise<T> {
-    const answer = await call();
+async function ask<T>(
+    call: () => Promise<ActionResult<unknown, unknown>>,
+): Promise<T> {
+    const result = await call();
 
-    if (isRedirected(answer)) {
+    if (result.redirected) {
         throw new Error('Redirected');
     }
 
-    return answer as T;
+    if (result.data === undefined) {
+        throw new Error(result.serverError ?? 'Refused');
+    }
+
+    return result.data as T;
 }
 
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
@@ -59,7 +66,9 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
     const fetchQrCode = useCallback(async (): Promise<void> => {
         try {
-            const { svg } = await ask<TwoFactorSetupData>(() => twoFactor.qrCode());
+            const { svg } = await ask<TwoFactorSetupData>(() =>
+                twoFactor.qrCode(),
+            );
 
             setQrCodeSvg(svg);
         } catch {

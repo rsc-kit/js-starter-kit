@@ -1,4 +1,3 @@
-import { fieldErrors } from '@rsc-kit/core/action';
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema';
 import { config } from '@/lib/config';
 
@@ -94,30 +93,4 @@ export function rules<K extends string>(
             },
         },
     };
-}
-
-/**
- * Check a form against rules in a plain "use server" function - one whose
- * caller wants its return value rather than an action result. A failure
- * throws the field errors, which the form shows as an action's.
- */
-export async function validate<K extends string>(
-    schema: StandardSchemaV1<Partial<Record<K, string>>, Values<K>>,
-    form: FormData,
-): Promise<Values<K>> {
-    const result = await schema['~standard'].validate(Object.fromEntries(form));
-
-    if (result.issues) {
-        const errors: Record<string, string[]> = {};
-
-        for (const issue of result.issues) {
-            const key = issue.path?.[0] ?? '';
-            const field = typeof key === 'object' ? String(key.key) : String(key);
-            (errors[field] ??= []).push(issue.message);
-        }
-
-        fieldErrors(errors);
-    }
-
-    return result.value as Values<K>;
 }

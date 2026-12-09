@@ -31,8 +31,16 @@ export default function ManagePasskeys(props: Props) {
     const passkeys = props.passkeys ?? [];
 
     const handleDelete = (id: number, onError: () => void) => {
-        // The package answers back(), and the page comes back without it.
-        passkeyActions.destroy(id).catch(onError);
+        // The package answers back(), and the page comes back without it. A
+        // refusal resolves rather than rejecting, so it is checked here.
+        passkeyActions
+            .destroy(id)
+            .then((result) => {
+                if (result.serverError || result.validationErrors) {
+                    onError();
+                }
+            })
+            .catch(onError);
     };
 
     // Registered by the package in the browser: render the list again.

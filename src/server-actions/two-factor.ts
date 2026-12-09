@@ -3,9 +3,7 @@
 import { revalidate } from '@rsc-kit/core/revalidate';
 import { eq } from 'drizzle-orm';
 import { confirmed } from '@/lib/actions';
-import { findUser } from '@/lib/auth';
 import { db, users } from '@/lib/database';
-import { requirePasswordConfirmed } from '@/lib/guards';
 import {
     newRecoveryCodes,
     otpauthUrl,
@@ -18,21 +16,13 @@ import {
 import { rules } from '@/lib/validation';
 
 /**
- * Two-factor settings. Every one asks for a recently confirmed password
- * first, and sends the visitor to give it when it is not: the forms' actions
- * through the `confirmed` client, and the three plain functions at the
- * bottom - which the setup modal calls for the QR code, the key and the
- * recovery codes, and which are reads rather than forms - by asking here.
+ * Two-factor settings. Every one goes through the `confirmed` client, which
+ * asks for a recently confirmed password first and sends the visitor to give
+ * it when it is not: the forms' actions, and the three reads at the bottom
+ * the setup modal calls for the QR code, the key and the recovery codes -
+ * actions like the Laravel kit's, answering an ActionResult the shared hook
+ * reads the same way from either backend.
  */
-async function signedIn() {
-    const user = await findUser((await requirePasswordConfirmed()).id);
-
-    if (!user) {
-        throw new Error('The signed-in user is gone.');
-    }
-
-    return user;
-}
 
 async function saveCodes(id: number, codes: string[]) {
     await db()
@@ -98,8 +88,7 @@ export const regenerateRecoveryCodes = confirmed.handler(async ({ ctx: { user } 
     }
 });
 
-export async function qrCode(): Promise<{ svg: string; url: string } | null> {
-    const user = await signedIn();
+export const qrCode = confirmed.handler(async ({ ctx: { user } }): Promise<{ svg: string; url: string } | null> => {
     const secret = await secretOf(user);
 
     if (!secret) {
@@ -109,10 +98,9 @@ export async function qrCode(): Promise<{ svg: string; url: string } | null> {
     const url = otpauthUrl(user, secret);
 
     return { svg: await qrCodeSvg(url), url };
-}
+});
 
-export async function secretKey(): Promise<{ secretKey: string }> {
-    const user = await signedIn();
+export const secretKey = confirmed.handler(async ({ ctx: { user } }): Promise<{ secretKey: string }> => {
     const secret = await secretOf(user);
 
     if (!secret) {
@@ -120,8 +108,6 @@ export async function secretKey(): Promise<{ secretKey: string }> {
     }
 
     return { secretKey: secret };
-}
+});
 
-export async function recoveryCodes(): Promise<string[]> {
-    return recoveryCodesOf(await signedIn());
-}
+export const recoveryCodes = confirmed.handler(async ({ ctx: { user } }): Promise<string[]> => recoveryCodesOf(user));

@@ -105,12 +105,3 @@ export interface Refused {
     serverError?: string;
     validationErrors?: Record<string, string[] | undefined>;
 }
-
-/** The fields a form posts to a plain "use server" function. */
-export function form(values: Record<string, string>): FormData {
-    const data = new FormData();
-
-    for (const [name, value] of Object.entries(values)) data.set(name, value);
-
-    return data;
-}

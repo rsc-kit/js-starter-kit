@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { generateTOTP } from './totp';
 import { session as signIn } from './sign-in';
-import { Browser, form, PASSWORD, type Refused, someone } from './support';
+import { Browser, PASSWORD, type Refused, someone } from './support';
 import { currentUser, findUser, slideSession } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { passwordRecentlyConfirmed, requireTwoFactorChallenge } from '@/lib/guards';
@@ -61,10 +61,10 @@ test('changing the password leaves this session signed in and still confirmed', 
     await aSecondLater();
 
     const { result } = await browser.visit('/settings/security', () =>
-        changePassword(form({ current_password: PASSWORD, password: 'another-password', password_confirmation: 'another-password' }) as never),
+        changePassword({ current_password: PASSWORD, password: 'another-password', password_confirmation: 'another-password' }),
     );
 
-    expect(result).toBe('Password updated.');
+    expect(result).toEqual({ data: 'Password updated.' });
     expect((await confirmed(browser)).result).toBe(true);
 });
 

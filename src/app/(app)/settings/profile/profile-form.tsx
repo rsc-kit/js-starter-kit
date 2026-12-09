@@ -38,7 +38,7 @@ export function ProfileForm({ user, mustVerifyEmail, status }: Props) {
             <Form
                 action={profile.update}
                 resetOnSuccess={false}
-                onSuccess={(message) => toast.success(message)}
+                onSuccess={(result) => toast.success(result.data)}
                 className="space-y-6"
             >
                 {({ pending, error, formError }) => (

@@ -3,7 +3,7 @@
 import { redirect } from '@rsc-kit/core/redirect';
 import { requestClientIp } from '@rsc-kit/core/request';
 import { eq } from 'drizzle-orm';
-import { action, guest } from '@/lib/actions';
+import { authed, guest } from '@/lib/actions';
 import { login, logout } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { intended } from '@/lib/guards';
@@ -61,7 +61,8 @@ export const store = guest
         redirect(to);
     });
 
-export const destroy = action.handler(async () => {
+/** Behind `auth`, as the Laravel kit's logout is. */
+export const destroy = authed.handler(async () => {
     await logout();
     redirect('/');
 });

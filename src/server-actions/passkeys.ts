@@ -1,18 +1,28 @@
 'use server';
 
 import { refuse } from '@rsc-kit/core/action';
+import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema';
 import { revalidate } from '@rsc-kit/core/revalidate';
 import { and, eq } from 'drizzle-orm';
 import { db, passkeys } from '@/lib/database';
-import { requirePasswordConfirmed } from '@/lib/guards';
+import { confirmed } from '@/lib/actions';
 import { limits } from '@/lib/rate-limit';
+
+/** The passkey's id, the one thing the list sends. */
+const passkeyId: StandardSchemaV1<number, number> = {
+    '~standard': {
+        version: 1,
+        vendor: 'rsc-kit-js-starter-kit',
+        validate: (value: unknown) =>
+            Number.isInteger(value) ? { value: value as number } : { issues: [{ message: 'A passkey id is a whole number.' }] },
+    },
+};
 
 /**
  * Remove one of the signed-in user's passkeys. Called directly rather than
- * through a form, so a refusal rejects and the list shows it.
+ * through a form; a refusal resolves with its message, which the list shows.
  */
-export async function destroy(id: number): Promise<void> {
-    const user = await requirePasswordConfirmed();
+export const destroy = confirmed.input(passkeyId).handler(async ({ input: id, ctx: { user } }) => {
 
     if (!(await limits.passkeyDestroy.attempt(`passkeys|${user.id}`)).allowed) {
         refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
@@ -28,4 +38,4 @@ export async function destroy(id: number): Promise<void> {
     }
 
     revalidate('page');
-}
+});

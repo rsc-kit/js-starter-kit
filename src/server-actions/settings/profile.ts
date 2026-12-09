@@ -3,27 +3,17 @@
 import { redirect } from '@rsc-kit/core/redirect';
 import { revalidate } from '@rsc-kit/core/revalidate';
 import { eq } from 'drizzle-orm';
-import { fieldErrors } from '@rsc-kit/core/action';
-import type { FormFields } from '@rsc-kit/core/form';
-import { verified } from '@/lib/actions';
+import { authed, verified } from '@/lib/actions';
 import { findUser, logout } from '@/lib/auth';
 import { db, users } from '@/lib/database';
-import { requireUser } from '@/lib/guards';
 import { hash } from '@/lib/hash';
 import { limits, secondsUntil } from '@/lib/rate-limit';
-import { rules, validate } from '@/lib/validation';
+import { rules } from '@/lib/validation';
 
 const profile = rules({ name: ['required', 'max:255'], email: ['required', 'email', 'max:255'] });
 
-/**
- * A plain function rather than an action client's, because the form - the
- * Laravel kit's, byte for byte - toasts the string it returns, "Profile
- * updated.", where a client-built action answers `{ data }`. So it asks for
- * its user itself.
- */
-export async function update(form: FormFields<'name' | 'email'>): Promise<string> {
-    const input = await validate(profile, form);
-    const user = await requireUser();
+/** The form - the Laravel kit's, byte for byte - toasts `result.data`. */
+export const update = authed.input(profile).handler(async ({ input, ctx: { user }, fieldErrors }) => {
     const email = input.email.trim().toLowerCase();
 
     const taken = await db().query.users.findFirst({ where: { email, id: { ne: user.id } } });
@@ -48,7 +38,7 @@ export async function update(form: FormFields<'name' | 'email'>): Promise<string
     revalidate('page');
 
     return 'Profile updated.';
-}
+});
 
 export const destroy = verified.input(rules({ password: ['required'] })).handler(async ({ input, ctx: { user: signedIn }, fieldErrors }) => {
     const attempt = await limits.accountDelete.attempt(`delete|${signedIn.id}`);

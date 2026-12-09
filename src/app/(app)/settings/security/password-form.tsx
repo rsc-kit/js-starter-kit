@@ -30,7 +30,7 @@ export function PasswordForm({ passwordRules }: { passwordRules: string }) {
             <Form
                 action={password.update}
                 ref={form}
-                onSuccess={(message) => toast.success(message)}
+                onSuccess={(result) => toast.success(result.data)}
                 onError={(errors) => {
                     // A refused password is not left in the fields.
                     form.current?.reset();
