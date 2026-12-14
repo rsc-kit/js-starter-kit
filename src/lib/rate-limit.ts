@@ -5,16 +5,16 @@ import { createRateLimiter, type RateLimitStore } from 'ideal-auth';
  * Behind several, give each limiter a store they share - ideal-auth takes any
  * RateLimitStore, Redis included.
  *
- * It holds at most `most` keys. Full, it lets the expired ones go and, when
- * every one it holds is still counting, answers a key it has not seen as over
- * the limit rather than forget one it has: making a key up is free, and a
- * flood of them evicting the oldest erased the count of whoever was being
- * limited. Each limiter has a store of its own, so a flood of one keeps
- * nobody from the others.
+ * It holds at most `most` keys. Full, it forgets the window that ends first.
+ * It never refuses a key it has not seen instead: making keys up is free, and
+ * refusing them let a flood of made-up addresses lock every real visitor out.
+ * Forgetting costs less - at worst a flooder's own count starts again - and
+ * rateKey() makes the flood dear, an IPv6 visitor's whole /64 being one key.
+ * Each limiter has a store of its own, so a flood of one reaches no other.
  *
  * A Map keeps the order its keys were set in, and a key's window is begun
  * again by setting it anew, so the front is always the window that ends
- * first: the expired ones are found there, one at a time, without a scan.
+ * first, found without a scan.
  */
 class Counters implements RateLimitStore {
     private counts = new Map<string, { count: number; resetAt: number }>();
@@ -33,18 +33,8 @@ class Counters implements RateLimitStore {
 
         this.counts.delete(key);
 
-        if (this.counts.size >= this.most) {
-            for (const [oldest, entry] of this.counts) {
-                if (entry.resetAt > now) break;
-                this.counts.delete(oldest);
-            }
-        }
-
-        if (this.counts.size >= this.most) {
-            const [first] = this.counts.values();
-
-            return { count: Number.MAX_SAFE_INTEGER, resetAt: new Date(first.resetAt) };
-        }
+        // Full: forget the window that ends first, run out or not.
+        if (this.counts.size >= this.most) this.counts.delete(this.counts.keys().next().value!);
 
         this.counts.set(key, { count: 1, resetAt: now + windowMs });
 
@@ -76,6 +66,28 @@ export function limiter(maxAttempts: number, windowMs = 60_000) {
     };
 }
 
+/**
+ * What to count a visitor by: their address, an IPv6 one by its /64 - a
+ * connection is usually given the whole block, and one visitor could
+ * otherwise take a new address for every attempt. Empty with none.
+ */
+export function rateKey(ip: string | null): string {
+    if (!ip) return '';
+    if (!ip.includes(':')) return ip;
+
+    const address = ip.split('%')[0].toLowerCase();
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+
+    if (mapped) return mapped[1];
+
+    const [head, tail] = address.split('::');
+    const left = head ? head.split(':') : [];
+    const right = tail ? tail.split(':') : [];
+    const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right];
+
+    return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 /** Seconds until a limit lifts, at least one. */
 export function secondsUntil(resetAt: Date): number {
     return Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
@@ -83,6 +95,7 @@ export function secondsUntil(resetAt: Date): number {
 
 export const limits = {
     login: limiter(5),
+    loginAccount: limiter(20, 15 * 60_000),
     twoFactor: limiter(5),
     resetLink: limiter(1),
     resetRequests: limiter(6),

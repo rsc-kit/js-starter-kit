@@ -4,7 +4,7 @@ import { login } from '@/lib/auth';
 import { answer, body } from '@/lib/ceremony';
 import { intended } from '@/lib/guards';
 import { authenticate, CeremonyError } from '@/lib/passkeys';
-import { limits } from '@/lib/rate-limit';
+import { limits, rateKey } from '@/lib/rate-limit';
 
 // A passkey is both factors at once: it signs in past two-factor. It is not a
 // password just given - the security settings still ask, as Laravel's do.
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     return answer(async () => {
         const { credential } = await body(request);
         const id = (credential as { id?: unknown } | null)?.id;
-        const ip = requestClientIp();
+        const ip = rateKey(requestClientIp());
         const limit = `passkey-login|${typeof id === 'string' ? id : ''}${ip ? `|${ip}` : ''}`;
 
         if (limits.passkeyLogin.tooMany(limit)) {

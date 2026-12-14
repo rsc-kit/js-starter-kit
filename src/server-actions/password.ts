@@ -11,7 +11,7 @@ import { confirmPassword, intended } from '@/lib/guards';
 import { endingSessionsNow } from '@/lib/auth';
 import { hash } from '@/lib/hash';
 import { sendPasswordResetLink } from '@/lib/mail';
-import { limits, secondsUntil } from '@/lib/rate-limit';
+import { limits, rateKey, secondsUntil } from '@/lib/rate-limit';
 import { flash } from '@rsc-kit/core/flash';
 import { passwordReset } from '@/lib/tokens';
 import { rules } from '@/lib/validation';
@@ -23,7 +23,7 @@ import { rules } from '@/lib/validation';
  * was sent a link a moment ago: the form is not a way to ask who is here.
  */
 export const email = guest.input(rules({ email: ['required', 'email'] })).handler(async ({ input }) => {
-    if (!(await limits.resetRequests.attempt(`reset-requests|${requestClientIp() ?? ''}`)).allowed) {
+    if (!(await limits.resetRequests.attempt(`reset-requests|${rateKey(requestClientIp())}`)).allowed) {
         refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
     }
 

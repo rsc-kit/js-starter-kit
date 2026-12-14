@@ -194,3 +194,21 @@ test('a copy of a logged-out session cannot slide back in', async () => {
     await other.visit('/', () => logOut());
     expect(await signedInAs(copy)).toBeNull();
 });
+
+test('guesses at one account spread over many addresses are stopped too', async () => {
+    const user = await someone();
+    const guess = (browser: Browser) =>
+        browser.visit('/login', () => logIn({ email: user.email, password: 'not-it', remember: '' } as never));
+
+    // Twenty wrong guesses, each from an address of its own: none reaches the
+    // five a minute for one address, and the account's twenty is spent.
+    for (let i = 0; i < 20; i++) {
+        const { result } = await guess(new Browser());
+
+        expect((result as Refused).validationErrors?.email?.[0]).toBe('These credentials do not match our records.');
+    }
+
+    const { result } = await guess(new Browser());
+
+    expect((result as Refused).validationErrors?.email?.[0]).toMatch(/^Too many login attempts\. Please try again in \d+ seconds\.$/);
+});

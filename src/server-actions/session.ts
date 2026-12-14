@@ -8,22 +8,27 @@ import { login, logout } from '@/lib/auth';
 import { db, users } from '@/lib/database';
 import { intended } from '@/lib/guards';
 import { dummyHash, hash } from '@/lib/hash';
-import { limits, secondsUntil } from '@/lib/rate-limit';
+import { limits, rateKey, secondsUntil } from '@/lib/rate-limit';
 import { clearSession, LOGIN_PENDING_MS, session } from '@/lib/session';
 import { rules } from '@/lib/validation';
 
-/** Fortify's login: five tries a minute per address and IP, then a wait. */
+/**
+ * Fortify's login: five tries a minute per email and address, then a wait.
+ * And twenty in fifteen minutes for the email alone, so guesses at one
+ * account spread over many addresses are stopped too.
+ */
 export const store = guest
     .input(rules({ email: ['required', 'email'], password: ['required'], remember: [] }))
     .handler(async ({ input, fieldErrors }) => {
         const email = input.email.trim().toLowerCase();
-        const key = `${email}|${requestClientIp() ?? ''}`;
-        const attempt = await limits.login.attempt(key);
+        const key = `${email}|${rateKey(requestClientIp())}`;
+        const attempts = await Promise.all([limits.login.attempt(key), limits.loginAccount.attempt(email)]);
+        const refused = attempts.filter((attempt) => !attempt.allowed);
 
-        if (!attempt.allowed) {
-            return fieldErrors({
-                email: `Too many login attempts. Please try again in ${secondsUntil(attempt.resetAt)} seconds.`,
-            });
+        if (refused.length > 0) {
+            const wait = Math.max(...refused.map((attempt) => secondsUntil(attempt.resetAt)));
+
+            return fieldErrors({ email: `Too many login attempts. Please try again in ${wait} seconds.` });
         }
 
         const user = await db().query.users.findFirst({ where: { email } });
@@ -39,7 +44,7 @@ export const store = guest
             await db().update(users).set({ password: await hash.make(input.password) }).where(eq(users.id, user.id));
         }
 
-        await limits.login.reset(key);
+        await Promise.all([limits.login.reset(key), limits.loginAccount.reset(email)]);
 
         const remember = ['on', '1', 'true'].includes(input.remember);
 
