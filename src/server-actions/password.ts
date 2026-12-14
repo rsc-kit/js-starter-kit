@@ -23,8 +23,10 @@ import { rules } from '@/lib/validation';
  * was sent a link a moment ago: the form is not a way to ask who is here.
  */
 export const email = guest.input(rules({ email: ['required', 'email'] })).handler(async ({ input }) => {
-    if (!(await limits.resetRequests.attempt(`reset-requests|${rateKey(requestClientIp())}`)).allowed) {
-        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
+    const attempt = await limits.resetRequests.attempt(`reset-requests|${rateKey(requestClientIp())}`);
+
+    if (!attempt.allowed) {
+        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429, retryAfter: secondsUntil(attempt.resetAt) });
     }
 
     const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });

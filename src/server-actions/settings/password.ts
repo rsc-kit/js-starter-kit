@@ -7,7 +7,7 @@ import { verified } from '@/lib/actions';
 import { db, users } from '@/lib/database';
 import { confirmPassword } from '@/lib/guards';
 import { hash } from '@/lib/hash';
-import { limits } from '@/lib/rate-limit';
+import { limits, secondsUntil } from '@/lib/rate-limit';
 import { rules } from '@/lib/validation';
 
 const passwords = rules({
@@ -19,8 +19,10 @@ const passwords = rules({
 /** The form - the Laravel kit's, byte for byte - toasts `result.data`. */
 export const update = verified.input(passwords).handler(async ({ input, ctx: { user: signedIn }, fieldErrors }) => {
 
-    if (!(await limits.passwordUpdate.attempt(`password|${signedIn.id}`)).allowed) {
-        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
+    const attempt = await limits.passwordUpdate.attempt(`password|${signedIn.id}`);
+
+    if (!attempt.allowed) {
+        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429, retryAfter: secondsUntil(attempt.resetAt) });
     }
 
     const user = await findUser(signedIn.id);

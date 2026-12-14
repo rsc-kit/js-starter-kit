@@ -5,7 +5,7 @@ import { redirect } from '@rsc-kit/core/redirect';
 import { authed } from '@/lib/actions';
 import { back } from '@/lib/back';
 import { sendEmailVerification } from '@/lib/mail';
-import { limits } from '@/lib/rate-limit';
+import { limits, secondsUntil } from '@/lib/rate-limit';
 import { flash } from '@rsc-kit/core/flash';
 
 /** Another verification link, six a minute at most. */
@@ -15,8 +15,10 @@ export const send = authed.handler(async ({ ctx: { user } }) => {
         redirect('/dashboard');
     }
 
-    if (!(await limits.verification.attempt(`verification|${user.id}`)).allowed) {
-        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429 });
+    const attempt = await limits.verification.attempt(`verification|${user.id}`);
+
+    if (!attempt.allowed) {
+        refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429, retryAfter: secondsUntil(attempt.resetAt) });
     }
 
     sendEmailVerification(user);
