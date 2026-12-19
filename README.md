@@ -62,6 +62,18 @@ to at least 32 random characters. `PORT` is where it listens, 3000 by default.
 characters, as the Laravel kit's are in production; `local`, as `.env.example`
 has it, accepts 8.
 
+To ship one file instead, compile the app into a binary. It reads `.env`
+from the directory it runs in:
+
+```bash
+bun run compile     # builds, then dist/app
+./dist/app
+```
+
+`bun run compile:aot`, after a build, compiles the same binary to machine
+code with Bun 1.5's experimental `--aot`: about half the size and a faster
+start. Build it on the platform you deploy to.
+
 Rate limits are kept in memory, so they are per process. Run more than one,
 and give `src/lib/rate-limit.ts` a shared store.
 
