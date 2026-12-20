@@ -1,29 +1,34 @@
 import { withCache } from '@rsc-kit/core/cache';
 import { isRedirectSignal } from '@rsc-kit/core/redirect';
-import { postedFrom, takeAfterWork, withRequest, withResponseDraft } from '@rsc-kit/core/request';
-import { prehash } from 'ideal-auth';
-import { db, users, type UserRow } from '@/lib/database';
+import { markAction, takeAfterWork, withRequest, withResponseDraft } from '@rsc-kit/core/request';
+import { auth } from '@/lib/auth';
+import { db, type UserRow } from '@/lib/database';
 
 export const PASSWORD = 'correct-horse-battery';
 
 let made = 0;
+let hashed: Promise<string> | null = null;
 
-/** A verified account of its own, its password hashed cheaply. */
+/** A verified account of its own, made as Better Auth makes one, its password hashed once for the run. */
 export async function someone(): Promise<UserRow> {
-    const now = new Date();
-    const [user] = await db()
-        .insert(users)
-        .values({
-            name: 'Ada',
-            email: `ada-${++made}-${Date.now()}@example.com`,
-            email_verified_at: now,
-            password: await Bun.password.hash(prehash(PASSWORD), { algorithm: 'bcrypt', cost: 4 }),
-            created_at: now,
-            updated_at: now,
-        })
-        .returning();
+    const context = await auth.$context;
+    hashed ??= context.password.hash(PASSWORD);
 
-    return user;
+    const created = await context.internalAdapter.createUser(
+        {
+        name: 'Ada',
+        email: `ada-${++made}-${Date.now()}@example.com`,
+        emailVerified: true,
+    }, { method: 'email-password' });
+
+    await context.internalAdapter.linkAccount({
+        userId: created.id,
+        providerId: 'credential',
+        accountId: created.id,
+        password: await hashed,
+    });
+
+    return (await db().query.users.findFirst({ where: { id: Number(created.id) } }))!;
 }
 
 export interface Outcome<T> {
@@ -56,7 +61,7 @@ export class Browser {
         // the length of it, and a response that can still take a cookie.
         return withRequest({ url, headers: cookie ? { cookie } : {}, ip: this.ip ?? undefined }, () => withCache(() =>
             withResponseDraft(async ({ taken }) => {
-                postedFrom({ url, params: {} });
+                markAction(true);
 
                 const outcome: Outcome<T> = {};
 
@@ -104,4 +109,12 @@ export class Browser {
 export interface Refused {
     serverError?: string;
     validationErrors?: Record<string, string[] | undefined>;
+}
+
+/** Who was mailed, and what: without MAIL_HOST a message is written to the output. */
+export function mailbox(log: { mock: { calls: unknown[][] } }) {
+    return log.mock.calls
+        .map(([text]) => /--- mail to (\S+): (.+) ---\n([\s\S]*)/.exec(String(text)))
+        .filter((match) => match !== null)
+        .map(([, to, subject, body]) => ({ to, subject, link: /https?:\/\/\S+/.exec(body)?.[0] ?? '' }));
 }

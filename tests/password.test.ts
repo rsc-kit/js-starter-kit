@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { session as signIn } from './sign-in';
 import { Browser, PASSWORD, type Refused, someone } from './support';
-import { findUser } from '@/lib/auth';
+import { db } from '@/lib/database';
 import { confirm, email } from '@/server-actions/password';
 import { destroy } from '@/server-actions/settings/profile';
 
@@ -99,5 +99,5 @@ test('deleting the account is limited', async () => {
 
     expect(refused.redirect).toBeUndefined();
     expect(refused.result?.validationErrors?.password?.[0]).toStartWith('Too many attempts.');
-    expect(await findUser(user.id)).toBeDefined();
+    expect(await db().query.users.findFirst({ where: { id: user.id } })).toBeDefined();
 });

@@ -1,8 +1,10 @@
 import { redirect } from '@rsc-kit/core/redirect';
-import { prefetching, url } from '@rsc-kit/core/request';
+import { cookies, prefetching, url } from '@rsc-kit/core/request';
 import type { Route } from '@rsc-kit/core/routes';
-import { type AuthUser, currentUser, sessionBegan } from './auth';
-import { pendingLogin, session, updateSession } from './session';
+import { eq } from 'drizzle-orm';
+import { auth, type AuthUser, currentSession, currentUser } from './auth';
+import { config } from './config';
+import { db, sessions } from './database';
 
 /**
  * The checks a middleware.ts runs, each named after the Laravel middleware it
@@ -13,11 +15,14 @@ import { pendingLogin, session, updateSession } from './session';
 /** How long a confirmed password lasts: Laravel's auth.password_timeout. */
 export const PASSWORD_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
+/** url.intended, in a cookie of its own: where to go once signed in or confirmed. */
+const INTENDED = 'kit_intended';
+
 /**
  * Remember where the visitor was going, for after they sign in or confirm.
  * Not on a prefetch: a link scrolled past is not where anyone was going.
  */
-async function rememberIntended(): Promise<void> {
+export async function rememberIntended(): Promise<void> {
     if (prefetching()) {
         return;
     }
@@ -26,16 +31,23 @@ async function rememberIntended(): Promise<void> {
 
     if (here) {
         const { pathname, search } = new URL(here);
-        await updateSession((data) => ({ ...data, intended: pathname + search }));
+        (await cookies()).set(INTENDED, pathname + search, {
+            path: '/',
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: config.secureCookies,
+            maxAge: 60 * 60,
+        });
     }
 }
 
 /** Where to go after signing in: the intended url, once, or the fallback. */
 export async function intended(fallback: Route = '/dashboard'): Promise<Route> {
-    const target = (await session()).intended;
+    const jar = await cookies();
+    const target = jar.get(INTENDED)?.value;
 
-    if (target) {
-        await updateSession(({ intended: _gone, ...data }) => data);
+    if (target !== undefined) {
+        jar.delete(INTENDED, { path: '/' });
     }
 
     return (target?.startsWith('/') && !target.startsWith('//') ? target : fallback) as Route;
@@ -64,7 +76,7 @@ export async function requireGuest(): Promise<void> {
 export async function requireVerified(): Promise<AuthUser> {
     const user = await requireUser();
 
-    if (!user.email_verified_at) {
+    if (!user.emailVerified) {
         redirect('/email/verify');
     }
 
@@ -75,7 +87,7 @@ export async function requireVerified(): Promise<AuthUser> {
 export async function requireUnverified(): Promise<AuthUser> {
     const user = await requireUser();
 
-    if (user.email_verified_at) {
+    if (user.emailVerified) {
         redirect('/dashboard');
     }
 
@@ -84,18 +96,18 @@ export async function requireUnverified(): Promise<AuthUser> {
 
 /**
  * Whether the signed-in user gave their password within the timeout, in the
- * session they are signed in on now: a confirmation kept from an earlier one
- * and sent again says nothing about this one.
+ * session they are signed in on now. It is kept on the session's own row, so
+ * it ends with the session.
  */
 export async function passwordRecentlyConfirmed(user: AuthUser): Promise<boolean> {
-    const { uid, confirmedAt, confirmedIn } = await session();
+    const current = await currentSession();
+    const at = current?.session.passwordConfirmedAt;
 
     return (
-        uid === String(user.id) &&
-        confirmedAt !== undefined &&
-        Date.now() - confirmedAt < PASSWORD_TIMEOUT_MS &&
-        confirmedIn !== undefined &&
-        confirmedIn === (await sessionBegan())
+        current !== null &&
+        Number(current.user.id) === user.id &&
+        at instanceof Date &&
+        Date.now() - at.getTime() < PASSWORD_TIMEOUT_MS
     );
 }
 
@@ -111,16 +123,26 @@ export async function requirePasswordConfirmed(): Promise<AuthUser> {
     return user;
 }
 
-/** Mark the password as just given. */
-export async function confirmPassword(user: AuthUser): Promise<void> {
-    const began = await sessionBegan();
+/**
+ * Mark the password as just given, in the session with this token - the
+ * visitor's own, or one that has just replaced it.
+ */
+export async function confirmPassword(token?: string): Promise<void> {
+    const session = token ?? (await currentSession())?.session.token;
 
-    await updateSession((data) => ({ ...data, uid: String(user.id), confirmedAt: Date.now(), confirmedIn: began ?? undefined }));
+    if (session) {
+        await db().update(sessions).set({ passwordConfirmedAt: new Date() }).where(eq(sessions.token, session));
+    }
+}
+
+/** The cookie Better Auth's two-factor plugin keeps while a login owes a code. */
+export async function twoFactorCookie(): Promise<string> {
+    return (await auth.$context).createAuthCookie('two_factor').name;
 }
 
 /** Someone the login sent to the two-factor challenge, with a code still owed. */
 export async function requireTwoFactorChallenge(): Promise<void> {
-    if (!(await pendingLogin())) {
+    if (!(await cookies()).get(await twoFactorCookie())?.value) {
         redirect('/login');
     }
 }

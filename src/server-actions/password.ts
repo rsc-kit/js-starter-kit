@@ -1,19 +1,15 @@
 'use server';
 
 import { refuse } from '@rsc-kit/core/action';
-import { redirect } from '@rsc-kit/core/redirect';
-import { requestClientIp } from '@rsc-kit/core/request';
-import { eq } from 'drizzle-orm';
-import { authed, guest } from '@/lib/actions';
-import { back } from '@/lib/back';
-import { db, users } from '@/lib/database';
-import { confirmPassword, intended } from '@/lib/guards';
-import { endingSessionsNow } from '@/lib/auth';
-import { hash } from '@/lib/hash';
-import { sendPasswordResetLink } from '@/lib/mail';
-import { limits, rateKey, secondsUntil } from '@/lib/rate-limit';
 import { flash } from '@rsc-kit/core/flash';
-import { passwordReset } from '@/lib/tokens';
+import { redirect } from '@rsc-kit/core/redirect';
+import { headers, requestClientIp } from '@rsc-kit/core/request';
+import { authed, guest } from '@/lib/actions';
+import { auth } from '@/lib/auth';
+import { back } from '@/lib/back';
+import { db } from '@/lib/database';
+import { confirmPassword, intended } from '@/lib/guards';
+import { limits, rateKey, secondsUntil } from '@/lib/rate-limit';
 import { rules } from '@/lib/validation';
 
 /**
@@ -29,10 +25,12 @@ export const email = guest.input(rules({ email: ['required', 'email'] })).handle
         refuse('Too many attempts. Please try again in a minute.', undefined, { status: 429, retryAfter: secondsUntil(attempt.resetAt) });
     }
 
-    const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });
+    const email = input.email.trim().toLowerCase();
+    const user = await db().query.users.findFirst({ where: { email } });
 
+    // Better Auth makes the token and calls sendResetPassword with it.
     if (user && (await limits.resetLink.attempt(`reset|${user.id}`)).allowed) {
-        sendPasswordResetLink(user);
+        await auth.api.requestPasswordReset({ body: { email }, headers: await headers() });
     }
 
     await flash('We have emailed your password reset link.');
@@ -49,37 +47,43 @@ export const reset = guest
         }),
     )
     .handler(async ({ input, fieldErrors }) => {
+        const invalid = () => fieldErrors({ email: 'This password reset token is invalid.' });
         const user = await db().query.users.findFirst({ where: { email: input.email.trim().toLowerCase() } });
 
-        if (!user || !passwordReset.verify(input.token, user)) {
-            return fieldErrors({ email: 'This password reset token is invalid.' });
+        // The link is for one account: the token Better Auth stored names
+        // whose, and the email the form was given must be that account's.
+        const pending = await db().query.verifications.findFirst({ where: { identifier: `reset-password:${input.token}` } });
+
+        if (!user || !pending || pending.value !== String(user.id)) {
+            return invalid();
         }
 
-        await db()
-            .update(users)
-            .set({ password: await hash.make(input.password), sessions_valid_from: endingSessionsNow(), updated_at: new Date() })
-            .where(eq(users.id, user.id));
+        try {
+            // Spends the token, and ends every session the account has.
+            await auth.api.resetPassword({ body: { newPassword: input.password, token: input.token }, headers: await headers() });
+        } catch {
+            return invalid();
+        }
 
         await flash('Your password has been reset.');
         redirect('/login');
     });
 
 /** Asked for again before the security settings, for three hours. */
-export const confirm = authed.input(rules({ password: ['required'] })).handler(async ({ input, ctx: { user: signedIn }, fieldErrors }) => {
-
+export const confirm = authed.input(rules({ password: ['required'] })).handler(async ({ input, ctx: { user }, fieldErrors }) => {
     // A session someone else is holding is not a place to guess from.
-    const attempt = await limits.passwordConfirm.attempt(`confirm|${signedIn.id}`);
+    const attempt = await limits.passwordConfirm.attempt(`confirm|${user.id}`);
 
     if (!attempt.allowed) {
         return fieldErrors({ password: `Too many attempts. Please try again in ${secondsUntil(attempt.resetAt)} seconds.` });
     }
 
-    const user = await db().query.users.findFirst({ where: { id: signedIn.id } });
-
-    if (!user || !(await hash.verify(input.password, user.password))) {
+    try {
+        await auth.api.verifyPassword({ body: { password: input.password }, headers: await headers() });
+    } catch {
         return fieldErrors({ password: 'The provided password was incorrect.' });
     }
 
-    await confirmPassword(signedIn);
+    await confirmPassword();
     redirect(await intended());
 });

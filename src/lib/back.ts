@@ -1,13 +1,13 @@
 import { redirect } from '@rsc-kit/core/redirect';
-import { actionPage, url } from '@rsc-kit/core/request';
+import { url } from '@rsc-kit/core/request';
 import type { Route } from '@rsc-kit/core/routes';
 
 /**
- * Laravel's back(): the page the form was posted from - the page an action
- * call names, or the url a form posted without JavaScript went to.
+ * Laravel's back(): the page the form was posted from. An action is posted to
+ * its page's own url, so that is the request's url.
  */
 export async function back(): Promise<never> {
-    const page = actionPage()?.url ?? (await url());
+    const page = await url();
 
     if (!page) {
         redirect('/');

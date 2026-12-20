@@ -8,7 +8,7 @@ export const kit = {
     docs: 'https://docs.rsc-kit.dev/hosts/js/starter-kit/',
     where: [
         ['src/app', 'Pages, layouts and middleware.ts guards'],
-        ['src/lib', 'What pages read: currentUser() is src/lib/auth.ts, on Drizzle and ideal-auth'],
+        ['src/lib', 'What pages read: currentUser() is src/lib/auth.ts, on Drizzle and Better Auth'],
         ['src/server-actions', "What forms submit to: real 'use server' modules"],
     ],
 } as const;

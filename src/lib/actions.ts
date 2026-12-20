@@ -1,5 +1,4 @@
 import { createActionClient } from '@rsc-kit/core/action';
-import { findUser } from './auth';
 import { requireGuest, requirePasswordConfirmed, requireUser, requireVerified } from './guards';
 
 /**
@@ -34,13 +33,5 @@ export const authed = action.use(async ({ next }) => next({ ctx: { user: await r
 /** `auth`, `verified` */
 export const verified = action.use(async ({ next }) => next({ ctx: { user: await requireVerified() } }));
 
-/** `auth`, `password.confirm`: the user read fresh, with their two-factor columns. */
-export const confirmed = action.use(async ({ next }) => {
-    const user = await findUser((await requirePasswordConfirmed()).id);
-
-    if (!user) {
-        throw new Error('The signed-in user is gone.');
-    }
-
-    return next({ ctx: { user } });
-});
+/** `auth`, `password.confirm` */
+export const confirmed = action.use(async ({ next }) => next({ ctx: { user: await requirePasswordConfirmed() } }));

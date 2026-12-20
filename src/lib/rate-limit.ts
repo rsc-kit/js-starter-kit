@@ -1,9 +1,7 @@
-import { createRateLimiter, type RateLimitStore } from 'ideal-auth';
-
 /**
  * Laravel's throttles, in this process's memory: one server, as the kit runs.
- * Behind several, give each limiter a store they share - ideal-auth takes any
- * RateLimitStore, Redis included.
+ * Behind several, the counts belong in a store they share, Redis or the
+ * database.
  *
  * It holds at most `most` keys. Full, it forgets the window that ends first.
  * It never refuses a key it has not seen instead: making keys up is free, and
@@ -16,12 +14,12 @@ import { createRateLimiter, type RateLimitStore } from 'ideal-auth';
  * again by setting it anew, so the front is always the window that ends
  * first, found without a scan.
  */
-class Counters implements RateLimitStore {
+class Counters {
     private counts = new Map<string, { count: number; resetAt: number }>();
 
     constructor(private readonly most = 10_000) {}
 
-    async increment(key: string, windowMs: number) {
+    increment(key: string, windowMs: number): { count: number; resetAt: Date } {
         const now = Date.now();
         const held = this.counts.get(key);
 
@@ -48,7 +46,7 @@ class Counters implements RateLimitStore {
         return held && held.resetAt > Date.now() ? held.count : 0;
     }
 
-    async reset(key: string) {
+    reset(key: string): void {
         this.counts.delete(key);
     }
 }
@@ -61,7 +59,15 @@ export function limiter(maxAttempts: number, windowMs = 60_000) {
     const store = new Counters();
 
     return {
-        ...createRateLimiter({ maxAttempts, windowMs, store }),
+        /** Count an attempt: allowed while the window holds no more than `maxAttempts`. */
+        async attempt(key: string): Promise<{ allowed: boolean; remaining: number; resetAt: Date }> {
+            const { count, resetAt } = store.increment(key, windowMs);
+
+            return { allowed: count <= maxAttempts, remaining: Math.max(0, maxAttempts - count), resetAt };
+        },
+        async reset(key: string): Promise<void> {
+            store.reset(key);
+        },
         tooMany: (key: string) => store.count(key) >= maxAttempts,
     };
 }

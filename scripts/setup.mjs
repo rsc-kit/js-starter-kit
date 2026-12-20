@@ -9,12 +9,17 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 if (!existsSync('.env')) copyFileSync('.env.example', '.env');
 
 const secrets = {
-    IDEAL_AUTH_SECRET: () => randomBytes(32).toString('base64url'),
+    BETTER_AUTH_SECRET: () => randomBytes(32).toString('base64url'),
 };
 
-const env = readFileSync('.env', 'utf8').replace(/^(\w+)=[ \t]*$/gm, (line, name) =>
+let env = readFileSync('.env', 'utf8').replace(/^(\w+)=[ \t]*$/gm, (line, name) =>
     secrets[name] ? `${name}=${secrets[name]()}` : line,
 );
+
+// A .env from before a secret was added - IDEAL_AUTH_SECRET's, say - is given it.
+for (const [name, make] of Object.entries(secrets)) {
+    if (!new RegExp(`^${name}=`, 'm').test(env)) env = `${env.replace(/\n*$/, '\n')}${name}=${make()}\n`;
+}
 
 writeFileSync('.env', env);
 

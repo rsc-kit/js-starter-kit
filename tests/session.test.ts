@@ -1,21 +1,29 @@
-import { afterEach, expect, setSystemTime, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { afterEach, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { generateTOTP } from './totp';
 import { session as signIn } from './sign-in';
-import { Browser, PASSWORD, type Refused, someone } from './support';
-import { currentUser, findUser, slideSession } from '@/lib/auth';
-import { db, users } from '@/lib/database';
+import { Browser, mailbox, PASSWORD, type Refused, someone } from './support';
+import { GET as followVerificationLink } from '@/app/auth/verify-email/[token]/route';
+import { currentUser } from '@/lib/auth';
+import { db } from '@/lib/database';
 import { passwordRecentlyConfirmed, requireTwoFactorChallenge } from '@/lib/guards';
-import { recoveryCodesOf, seal, totp } from '@/lib/two-factor-secrets';
-import { confirm } from '@/server-actions/password';
+import { recoveryCodesOf, secretKeyOf } from '@/lib/two-factor-secrets';
+import { confirm, email as askForReset, reset } from '@/server-actions/password';
+import { store as register } from '@/server-actions/registration';
 import { destroy as logOut, store as logIn } from '@/server-actions/session';
 import { update as changePassword } from '@/server-actions/settings/password';
-import { regenerateRecoveryCodes } from '@/server-actions/two-factor';
+import { destroy as deleteAccount } from '@/server-actions/settings/profile';
+import { confirm as confirmTwoFactor, enable, regenerateRecoveryCodes } from '@/server-actions/two-factor';
 import { store as challenge } from '@/server-actions/two-factor-challenge';
 
 afterEach(() => {
     setSystemTime();
+    spyOn(console, 'log').mockRestore();
 });
+
+const SESSION = 'better-auth.session_token';
+
+/** Who the visitor is signed in as, as a page would ask. */
+const signedInAs = async (browser: Browser) => (await browser.visit('/dashboard', () => currentUser())).result?.id ?? null;
 
 /** Whether the visitor's password counts as recently given, as a guard would ask. */
 const confirmed = (browser: Browser) =>
@@ -28,9 +36,65 @@ const confirmed = (browser: Browser) =>
 const givePassword = (browser: Browser) =>
     browser.visit('/user/confirm-password', () => confirm({ password: PASSWORD } as never));
 
-// Sessions are named by the second they began: one begun in the same second
-// as the last is, to everything here, the same session.
-const aSecondLater = () => new Promise((resolve) => setTimeout(resolve, 1100));
+const userOf = (email: string) => db().query.users.findFirst({ where: { email } });
+
+test('signing up makes the account, signs it in and mails the verification link, which verifies it', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    const email = `grace-${Date.now()}@example.com`;
+    const browser = new Browser();
+
+    const { redirect } = await browser.visit('/register', () =>
+        register({ name: 'Grace', email, password: PASSWORD, password_confirmation: PASSWORD } as never),
+    );
+
+    expect(redirect).toBe('/dashboard');
+    expect(browser.cookies.has(SESSION)).toBe(true);
+
+    const user = (await userOf(email))!;
+    expect(await signedInAs(browser)).toBe(user.id);
+    expect(user.emailVerified).toBe(false);
+
+    // The same address again is taken.
+    const again = await new Browser().visit('/register', () =>
+        register({ name: 'Grace', email, password: PASSWORD, password_confirmation: PASSWORD } as never) as Promise<Refused>,
+    );
+    expect(again.result?.validationErrors?.email).toEqual(['The email has already been taken.']);
+
+    const [mail] = mailbox(log).filter((message) => message.to === email);
+    const path = new URL(mail.link).pathname;
+    const token = path.split('/').pop()!;
+    const follow = (by: Browser) =>
+        by.visit(path, () => followVerificationLink(new Request(mail.link), { params: Promise.resolve({ token }) } as never));
+
+    // Not signed in: to the login page first.
+    expect((await follow(new Browser())).result?.status).toBe(303);
+    expect((await userOf(email))!.emailVerified).toBe(false);
+
+    // Someone else's account cannot use it.
+    expect((await follow(await signIn(await someone()))).result?.status).toBe(403);
+
+    const followed = (await follow(browser)).result!;
+    expect(followed.status).toBe(303);
+    expect(followed.headers.get('location')).toBe('/dashboard?verified=1');
+    expect((await userOf(email))!.emailVerified).toBe(true);
+});
+
+test('signing in sets the session cookie; a wrong password does not', async () => {
+    const user = await someone();
+
+    const wrong = new Browser();
+    const { result } = await wrong.visit('/login', () => logIn({ email: user.email, password: 'not-it', remember: '' } as never));
+
+    expect((result as Refused).validationErrors?.email).toEqual(['These credentials do not match our records.']);
+    expect(wrong.cookies.has(SESSION)).toBe(false);
+
+    const browser = await signIn(user);
+    expect(browser.cookies.has(SESSION)).toBe(true);
+    expect(await signedInAs(browser)).toBe(user.id);
+
+    await browser.visit('/', () => logOut());
+    expect(await signedInAs(browser)).toBeNull();
+});
 
 test('a confirmed password is confirmed for the session it was given in, and no other', async () => {
     const user = await someone();
@@ -40,159 +104,172 @@ test('a confirmed password is confirmed for the session it was given in, and no 
     expect((await givePassword(browser)).redirect).toBe('/dashboard');
     expect((await confirmed(browser)).result).toBe(true);
 
-    // The cookie that says so, kept.
-    const kept = browser.cookies.get('kit_session')!;
+    // Another session of the same account is not.
+    expect((await confirmed(await signIn(user))).result).toBe(false);
 
-    await browser.visit('/', () => logOut());
-    await aSecondLater();
-    await signIn(user, browser);
-
-    // Signed in again: not confirmed, and not by sending the old cookie back.
-    expect((await confirmed(browser)).result).toBe(false);
-
-    browser.cookies.set('kit_session', kept);
+    // Three hours on, it is asked for again.
+    setSystemTime(new Date(Date.now() + 3 * 60 * 60 * 1000 + 1000));
     expect((await confirmed(browser)).result).toBe(false);
 });
 
-test('changing the password leaves this session signed in and still confirmed', async () => {
+test('changing the password leaves this session signed in and still confirmed, and ends the others', async () => {
     const user = await someone();
+    const other = await signIn(user);
     const browser = await signIn(user);
     await givePassword(browser);
-    await aSecondLater();
 
     const { result } = await browser.visit('/settings/security', () =>
         changePassword({ current_password: PASSWORD, password: 'another-password', password_confirmation: 'another-password' }),
     );
 
     expect(result).toEqual({ data: 'Password updated.' });
+    expect(await signedInAs(browser)).toBe(user.id);
     expect((await confirmed(browser)).result).toBe(true);
+    expect(await signedInAs(other)).toBeNull();
 });
 
-/** Two-factor on and confirmed for `user`; the secret to make codes from. */
-async function withTwoFactor(id: number): Promise<string> {
-    const secret = totp.generateSecret();
+/** Two-factor turned on through the settings, as the modal does; the secret to make codes from. */
+async function withTwoFactor(browser: Browser, id: number): Promise<string> {
+    await givePassword(browser);
+    await browser.visit('/settings/security', () => enable(undefined as never));
 
-    await db()
-        .update(users)
-        .set({ two_factor_secret: await seal(secret), two_factor_recovery_codes: await seal('[]'), two_factor_confirmed_at: new Date() })
-        .where(eq(users.id, id));
+    const secret = (await secretKeyOf(id))!;
+    const { result } = await browser.visit('/settings/security', () => confirmTwoFactor({ code: generateTOTP(secret) } as never));
+
+    expect(result).toEqual({ data: undefined });
 
     return secret;
 }
 
-const code = (browser: Browser, secret: string) =>
-    browser.visit('/two-factor-challenge', () => challenge({ code: generateTOTP(secret), recovery_code: '' } as never) as Promise<Refused | undefined>);
+const code = (browser: Browser, value: string, recovery = '') =>
+    browser.visit('/two-factor-challenge', () =>
+        challenge({ code: recovery ? '' : value, recovery_code: recovery } as never) as Promise<Refused | undefined>,
+    );
 
 const owed = (browser: Browser) => browser.visit('/two-factor-challenge', () => requireTwoFactorChallenge());
 
-test('a password stands for ten minutes while the two-factor code is owed', async () => {
+test('with two-factor on, the password leads to the challenge, and a code signs in', async () => {
     const user = await someone();
-    const secret = await withTwoFactor(user.id);
+    const secret = await withTwoFactor(await signIn(user), user.id);
 
     const browser = await signIn(user);
+    expect(browser.cookies.has(SESSION)).toBe(false);
     expect((await owed(browser)).redirect).toBeUndefined();
+    expect(await signedInAs(browser)).toBeNull();
 
-    // The cookie that says the password was given, kept for later.
-    setSystemTime(new Date(Date.now() + 11 * 60 * 1000));
+    // A wrong code is refused, and the challenge stands.
+    expect((await code(browser, '000000')).result?.validationErrors?.code).toEqual(['The provided two factor authentication code was invalid.']);
 
-    expect((await owed(browser)).redirect).toBe('/login');
-    expect((await code(browser, secret)).redirect).toBe('/login');
-    expect((await browser.visit('/dashboard', () => currentUser())).result).toBeNull();
+    expect((await code(browser, generateTOTP(secret))).redirect).toBe('/dashboard');
+    expect(await signedInAs(browser)).toBe(user.id);
 
-    // Starting over, in time, signs in.
-    await signIn(user, browser);
-    expect((await code(browser, secret)).redirect).toBe('/dashboard');
-    expect((await browser.visit('/dashboard', () => currentUser())).result?.id).toBe(user.id);
+    // Nobody who skipped the password is asked for a code.
+    expect((await owed(new Browser())).redirect).toBe('/login');
 });
 
-test('recovery codes are not made for an account without two-factor', async () => {
+test('a recovery code signs in once', async () => {
+    const user = await someone();
+    await withTwoFactor(await signIn(user), user.id);
+    const [first] = await recoveryCodesOf(user.id);
+
+    const browser = await signIn(user);
+    expect((await code(browser, '', first)).redirect).toBe('/dashboard');
+    expect(await recoveryCodesOf(user.id)).not.toContain(first);
+
+    const again = await signIn(user);
+    expect((await code(again, '', first)).result?.validationErrors?.recovery_code).toEqual(['The provided two factor recovery code was invalid.']);
+});
+
+test('the challenge lasts ten minutes', async () => {
+    const user = await someone();
+    const secret = await withTwoFactor(await signIn(user), user.id);
+    const browser = await signIn(user);
+
+    setSystemTime(new Date(Date.now() + 11 * 60 * 1000));
+
+    expect((await code(browser, generateTOTP(secret))).redirect).toBe('/login');
+    expect(await signedInAs(browser)).toBeNull();
+});
+
+test('recovery codes are not made for an account without two-factor, and replaced with it', async () => {
     const user = await someone();
     const browser = await signIn(user);
     await givePassword(browser);
 
     await browser.visit('/settings/security', () => regenerateRecoveryCodes(undefined as never));
-    expect((await findUser(user.id))?.two_factor_recovery_codes).toBeNull();
+    expect(await recoveryCodesOf(user.id)).toEqual([]);
 
-    // With it on, they are replaced.
-    await withTwoFactor(user.id);
+    await withTwoFactor(browser, user.id);
+    const before = await recoveryCodesOf(user.id);
     await browser.visit('/settings/security', () => regenerateRecoveryCodes(undefined as never));
+    const after = await recoveryCodesOf(user.id);
 
-    expect(await recoveryCodesOf((await findUser(user.id))!)).toHaveLength(8);
+    expect(after).toHaveLength(8);
+    expect(after).not.toEqual(before);
 });
 
-const MINUTE = 60 * 1000;
-
-/** Who the visitor is signed in as, as a page would ask. */
-const signedInAs = async (browser: Browser) => (await browser.visit('/dashboard', () => currentUser())).result?.id ?? null;
-
-/** A page in the signed-in area, as its middleware runs. */
-const browse = (browser: Browser) => browser.visit('/dashboard', () => slideSession());
-
-test('a session in use outlasts two hours, and one left idle for two ends', async () => {
-    const start = Date.now();
+test('a reset link sets a new password once, for the address it was sent to', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {});
     const user = await someone();
-    const active = await signIn(user);
-    const idle = await signIn(user, new Browser());
+    const signedIn = await signIn(user);
 
-    for (const minutes of [60, 110, 170, 230]) {
-        setSystemTime(new Date(start + minutes * MINUTE));
-        await browse(active);
+    await new Browser().visit('/forgot-password', () => askForReset({ email: user.email } as never));
+
+    const [mail] = mailbox(log).filter((message) => message.to === user.email);
+    const link = new URL(mail.link);
+    const token = link.pathname.split('/').pop()!;
+    const resetWith = (email: string) =>
+        new Browser().visit(link.pathname, () =>
+            reset({ token, email, password: 'a-new-password', password_confirmation: 'a-new-password' } as never) as Promise<Refused | undefined>,
+        );
+
+    expect(link.searchParams.get('email')).toBe(user.email);
+
+    // Someone else's address with the token: refused.
+    const stranger = await someone();
+    expect((await resetWith(stranger.email)).result?.validationErrors?.email).toEqual(['This password reset token is invalid.']);
+
+    expect((await resetWith(user.email)).redirect).toBe('/login');
+
+    // The old password is gone, the new one signs in, and the old sessions are ended.
+    const old = await new Browser().visit('/login', () => logIn({ email: user.email, password: PASSWORD, remember: '' } as never));
+    expect((old.result as Refused).validationErrors?.email).toEqual(['These credentials do not match our records.']);
+    expect(await signedInAs(signedIn)).toBeNull();
+
+    const browser = new Browser();
+    expect((await browser.visit('/login', () => logIn({ email: user.email, password: 'a-new-password', remember: '' } as never))).redirect).toBe('/dashboard');
+
+    // Spent.
+    expect((await resetWith(user.email)).result?.validationErrors?.email).toEqual(['This password reset token is invalid.']);
+});
+
+test('deleting the account takes the password, and signs out', async () => {
+    const user = await someone();
+    const browser = await signIn(user);
+
+    const wrong = await browser.visit('/settings/profile', () => deleteAccount({ password: 'not-it' } as never) as Promise<Refused | undefined>);
+    expect(wrong.result?.validationErrors?.password).toEqual(['The password is incorrect.']);
+
+    const { redirect } = await browser.visit('/settings/profile', () => deleteAccount({ password: PASSWORD } as never));
+
+    expect(redirect).toBe('/');
+    expect(await userOf(user.email)).toBeUndefined();
+    expect(await signedInAs(browser)).toBeNull();
+});
+
+test('guesses at one account from one address are stopped at five a minute', async () => {
+    const user = await someone();
+    const browser = new Browser();
+    const guess = (password: string) => browser.visit('/login', () => logIn({ email: user.email, password, remember: '' } as never));
+
+    for (let i = 0; i < 5; i++) {
+        expect(((await guess('not-it')).result as Refused).validationErrors?.email).toEqual(['These credentials do not match our records.']);
     }
 
-    setSystemTime(new Date(start + 280 * MINUTE));
-    expect(await signedInAs(active)).toBe(user.id);
-    expect(await signedInAs(idle)).toBeNull();
+    const { result } = await guess(PASSWORD);
 
-    // Two hours on from the last page, it ends too.
-    setSystemTime(new Date(start + 351 * MINUTE));
-    expect(await signedInAs(active)).toBeNull();
-});
-
-test('a session is slid at most once a minute, and a remembered one not at all', async () => {
-    const start = Date.now();
-    const user = await someone();
-    const browser = await signIn(user);
-    const signedIn = browser.cookies.get('kit_auth');
-
-    setSystemTime(new Date(start + 30 * 1000));
-    await browse(browser);
-    expect(browser.cookies.get('kit_auth')).toBe(signedIn);
-
-    setSystemTime(new Date(start + 2 * MINUTE));
-    await browse(browser);
-    expect(browser.cookies.get('kit_auth')).not.toBe(signedIn);
-
-    const remembered = new Browser();
-    await remembered.visit('/login', () => logIn({ email: user.email, password: PASSWORD, remember: 'on' } as never));
-    const kept = remembered.cookies.get('kit_auth');
-
-    setSystemTime(new Date(start + 3 * 60 * MINUTE));
-    await browse(remembered);
-    expect(remembered.cookies.get('kit_auth')).toBe(kept);
-    expect(await signedInAs(remembered)).toBe(user.id);
-});
-
-test('a copy of a logged-out session cannot slide back in', async () => {
-    const start = Date.now();
-    const user = await someone();
-    const browser = await signIn(user);
-
-    // Someone keeps a copy and keeps it in use, past the visitor's last page.
-    const copy = new Browser();
-    copy.cookies = new Map(browser.cookies);
-
-    setSystemTime(new Date(start + 90 * MINUTE));
-    await browse(copy);
-    await browser.visit('/', () => logOut());
-
-    expect(await signedInAs(copy)).toBeNull();
-
-    // Long after the session would have ended had it not slid, and after
-    // another logout has cleared away the logouts that are over.
-    setSystemTime(new Date(start + 150 * MINUTE));
-    const other = await signIn(await someone());
-    await other.visit('/', () => logOut());
-    expect(await signedInAs(copy)).toBeNull();
+    expect((result as Refused).validationErrors?.email?.[0]).toMatch(/^Too many login attempts\. Please try again in \d+ seconds\.$/);
+    expect(browser.cookies.has(SESSION)).toBe(false);
 });
 
 test('guesses at one account spread over many addresses are stopped too', async () => {

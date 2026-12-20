@@ -6,6 +6,6 @@ export const relations = defineRelations(schema, (r) => ({
         passkeys: r.many.passkeys(),
     },
     passkeys: {
-        user: r.one.users({ from: r.passkeys.user_id, to: r.users.id }),
+        user: r.one.users({ from: r.passkeys.userId, to: r.users.id }),
     },
 }));

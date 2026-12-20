@@ -1,220 +1,167 @@
+import { passkey } from '@better-auth/passkey';
+import { rscKitCookies } from '@rsc-kit/core/better-auth';
 import { cache } from '@rsc-kit/core/cache';
-import { connection, cookies, type CookieOptions, prefetching } from '@rsc-kit/core/request';
-import { and, eq, lt } from 'drizzle-orm';
-import { createAuth, type SessionInfo } from 'ideal-auth';
+import { connection, cookies, headers } from '@rsc-kit/core/request';
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
+import { generateRandomString } from 'better-auth/crypto';
+import { twoFactor } from 'better-auth/plugins/two-factor';
+import { eq } from 'drizzle-orm';
 import type { User } from '@/types';
 import { config } from './config';
-import { db, revokedSessions, type UserRow } from './database';
-import { hash } from './hash';
-import { clearSession } from './session';
-
-/** The signed-in user as the app holds it: the row, without what is secret. */
-export type AuthUser = Omit<UserRow, 'password' | 'two_factor_secret' | 'two_factor_recovery_codes' | 'sessions_valid_from'>;
-
-const cookieBridge = {
-    async get(name: string) {
-        return (await cookies()).get(name)?.value;
-    },
-    async set(name: string, value: string, options: CookieOptions) {
-        (await cookies()).set(name, value, options);
-    },
-    async delete(name: string) {
-        (await cookies()).delete(name, { path: '/' });
-    },
-};
-
-export async function findUser(id: string | number) {
-    return db().query.users.findFirst({ where: { id: Number(id) } });
-}
-
-function withoutSecrets(row: UserRow): AuthUser {
-    const { password: _password, two_factor_secret: _secret, two_factor_recovery_codes: _codes, sessions_valid_from: _from, ...user } = row;
-
-    return user;
-}
+import { type Database, db, passkeys } from './database';
+import * as schema from './database/schema';
+import { sendEmailVerification, sendPasswordResetLink } from './mail';
 
 /**
- * Laravel's default session lifetime: two hours without a request, not two
- * hours from signing in - slideSession() pushes it back as the visitor uses
- * the app.
+ * The database, opened when Better Auth first asks for it rather than when
+ * this module loads: the build imports the app, and has no database to open.
  */
-const SESSION_MAX_AGE = 60 * 60 * 2;
-
-/** Laravel's remember-me, and the longest any session lasts, slid or not. */
-const REMEMBER_MAX_AGE = 60 * 60 * 24 * 400;
-
-/** How often an active session's expiry is pushed back: not on every request. */
-const SLIDE_EVERY_MS = 60_000;
-
-// The session this request arrived with, as ideal-auth read it: kept so a
-// logout can name the one session it ends.
-const arrived = cache((): { session: SessionInfo | null } => ({ session: null }));
-
-// The second a session begun in this request began, once login() has run.
-const begun = cache((): { at: number | null } => ({ at: null }));
-
-const seconds = () => Math.floor(Date.now() / 1000);
-
-/**
- * ideal-auth, with the session in a sealed cookie and the user read from the
- * database on each request, so a rename shows on the next render.
- */
-export const auth = createAuth<AuthUser>({
-    secret: config.secret,
-    cookie: cookieBridge,
-    hash,
-    session: {
-        cookieName: 'kit_auth',
-        // Laravel's default session lifetime, and its remember-me.
-        maxAge: SESSION_MAX_AGE,
-        rememberMaxAge: REMEMBER_MAX_AGE,
-        cookie: { secure: config.secureCookies, sameSite: 'lax', path: '/' },
-    },
-    // The cookie is the whole session, so nothing can be deleted to end one.
-    // A session is over when it began before the user's sessions_valid_from -
-    // every session, after a password change - or when it was logged out of,
-    // which revoked_sessions records for that one session alone. A session
-    // that slides has no end of its own, so none outlives remember-me's, and
-    // a logout is kept until then: a copy of the cookie slid on its own would
-    // otherwise come back once the record of the logout was gone.
-    validateSession: async (session) => {
-        const { uid, issuedAt } = session;
-
-        if (Date.now() - issuedAt.getTime() > REMEMBER_MAX_AGE * 1000) return false;
-
-        const from = (await findUser(uid))?.sessions_valid_from;
-
-        if (from && issuedAt.getTime() < from.getTime()) return false;
-
-        const [revoked] = await db()
-            .select({ id: revokedSessions.id })
-            .from(revokedSessions)
-            .where(and(eq(revokedSessions.user_id, Number(uid)), eq(revokedSessions.issued_at, issuedAt)))
-            .limit(1);
-
-        if (revoked) return false;
-
-        arrived().session = session;
-
-        return true;
-    },
-    resolveUser: async (id) => {
-        const row = await findUser(id);
-
-        return row ? withoutSecrets(row) : null;
-    },
+const database = new Proxy({} as Database, {
+    get: (_, key) => Reflect.get(db(), key),
 });
 
 /**
- * Who is signed in, once per request, or null. Waits for the request: during
- * a build there is nobody, and the component asking becomes a hole.
+ * The user a confirmation with a passkey is for, while one is being checked:
+ * a passkey of anyone else's is turned away before it starts a session.
  */
-export const currentUser = cache(async (): Promise<AuthUser | null> => {
+export const passkeyConfirmation = cache((): { for: string | null } => ({ for: null }));
+
+const { hostname: rpID } = new URL(config.url);
+
+const part = () => generateRandomString(10, 'a-z', 'A-Z', '0-9');
+
+/** Eight recovery codes of two groups of ten letters and digits, as Fortify's. */
+export const newRecoveryCodes = () => Array.from({ length: 8 }, () => `${part()}-${part()}`);
+
+/**
+ * Better Auth: email and password, email verification, two-factor and
+ * passkeys, with the sessions in the app's own database. The forms post to the
+ * kit's actions, which call `auth.api`; rscKitCookies() - last - puts the
+ * cookies those calls set on rsc-kit's response.
+ */
+export const auth = betterAuth({
+    appName: config.name,
+    baseURL: config.url,
+    secret: config.secret,
+    database: drizzleAdapter(database, { provider: 'sqlite', schema, usePlural: true }),
+    // Reached through /api/auth, these would step around what the kit's own
+    // actions and routes check first - the login's rate limit, the password
+    // confirmation before a passkey is added - so only `auth.api` calls them.
+    disabledPaths: [
+        '/sign-in/email',
+        '/sign-up/email',
+        '/passkey/generate-register-options',
+        '/passkey/verify-registration',
+    ],
+    advanced: {
+        // Integer ids, as the kit's tables have always had.
+        database: { generateId: 'serial' },
+        useSecureCookies: config.secureCookies,
+    },
+    emailAndPassword: {
+        enabled: true,
+        // 12 in production, 8 elsewhere, as the kit's own rules ask.
+        minPasswordLength: config.passwordMin,
+        autoSignIn: true,
+        // A reset ends every session, as a changed password does.
+        revokeSessionsOnPasswordReset: true,
+        sendResetPassword: async ({ user, token }) => sendPasswordResetLink(user, token),
+    },
+    emailVerification: {
+        // Registering signs in at once; the `verified` guard keeps the app's
+        // pages until the link is followed.
+        sendOnSignUp: true,
+        sendVerificationEmail: async ({ user, token }) => sendEmailVerification(user, token),
+    },
+    session: {
+        // The kit asks for the password again itself - see guards.ts - so a
+        // session is not refused for being a day old.
+        freshAge: 0,
+        additionalFields: {
+            passwordConfirmedAt: { type: 'date', required: false, input: false },
+        },
+    },
+    user: {
+        deleteUser: { enabled: true },
+    },
+    plugins: [
+        twoFactor({
+            issuer: config.name,
+            backupCodeOptions: { customBackupCodesGenerate: () => newRecoveryCodes(), storeBackupCodes: 'encrypted' },
+        }),
+        passkey({
+            rpID,
+            rpName: config.name,
+            origin: new URL(config.url).origin,
+            // A passkey is both factors at once, so it proves the person too.
+            authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+            authentication: {
+                async afterVerification({ clientData }) {
+                    const key = await db().query.passkeys.findFirst({ where: { credentialID: clientData.id } });
+                    const expected = passkeyConfirmation().for;
+
+                    if (!key || (expected !== null && String(key.userId) !== expected)) {
+                        throw new APIError('UNAUTHORIZED', { message: 'Passkey not found' });
+                    }
+
+                    await db().update(passkeys).set({ lastUsedAt: new Date() }).where(eq(passkeys.id, key.id));
+                },
+            },
+        }),
+        rscKitCookies(),
+    ],
+});
+
+type Session = typeof auth.$Infer.Session;
+
+/** The signed-in user as the app holds it, with the id the database counts. */
+export type AuthUser = Omit<Session['user'], 'id'> & { id: number };
+
+/**
+ * The visitor's session and user, once per request, or null. Waits for the
+ * request: during a build there is nobody, and the component asking becomes
+ * a hole.
+ */
+export const currentSession = cache(async (): Promise<Session | null> => {
     await connection();
 
-    const user = await auth().user();
-
-    return user ? { ...user, id: Number(user.id) } : null;
+    return auth.api.getSession({ headers: await withWrittenCookies() });
 });
 
-/**
- * Sign someone in: a fresh session. Signing in is not confirming the password -
- * Laravel's kit asks again at password.confirm, and so does this one.
- */
-export async function login(id: number, remember = false): Promise<void> {
-    await clearSession({ uid: String(id) });
-
-    // ideal-auth stamps the session with the second it is written in and
-    // does not say which: begun again in the rare case one ended meanwhile.
-    for (;;) {
-        const before = seconds();
-        await auth().loginById(String(id), { remember });
-
-        if (seconds() === before) {
-            begun().at = before;
-
-            return;
-        }
+const unescaped = (value: string) => {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
     }
-}
+};
 
 /**
- * The second this request's session began - the one login() just started, or
- * the one the request arrived with - or null for a guest. It names the
- * session, as it does in revoked_sessions.
- */
-export async function sessionBegan(): Promise<number | null> {
-    const { at } = begun();
-
-    if (at !== null) {
-        return at;
-    }
-
-    await auth().check();
-
-    const { session } = arrived();
-
-    return session ? Math.floor(session.issuedAt.getTime() / 1000) : null;
-}
-
-/**
- * Sign out of this session, here and wherever its cookie was copied to: the
- * cookie is cleared, and the session is written down as ended until it would
- * have expired. Other devices stay signed in.
- */
-export async function logout(): Promise<void> {
-    // Reading who is signed in is what has ideal-auth read the session.
-    await auth().check();
-
-    const { session } = arrived();
-
-    if (session) {
-        await db().delete(revokedSessions).where(lt(revokedSessions.expires_at, new Date()));
-        await db().insert(revokedSessions).values({
-            user_id: Number(session.uid),
-            issued_at: session.issuedAt,
-            expires_at: new Date(session.issuedAt.getTime() + REMEMBER_MAX_AGE * 1000),
-        });
-    }
-
-    await auth().logout();
-    await clearSession();
-}
-
-/**
- * Keep an active visitor signed in: a plain session's expiry goes back to two
- * hours from now, as Laravel's session lifetime is two hours idle. Called by
- * the signed-in area's middleware, where a response can still take a cookie.
+ * The request's headers, its cookies as this request has left them.
  *
- * At most once a minute - the cookie is rewritten, not checked - and never on
- * a prefetch, which is a page nobody opened. A remembered session is left as
- * it is: it outlasts any slide.
+ * Confirming two-factor and changing the password each hand the visitor a new
+ * session, and the page they were on is rendered again in the same request,
+ * after the action. headers() is what arrived - the session just ended - so
+ * the page found nobody signed in and sent them to /login. cookies() has the
+ * new one; written as Better Auth wrote it, escaped, where what arrived is
+ * read unescaped, so each is unescaped once and escaped again.
  */
-export async function slideSession(): Promise<void> {
-    if (prefetching()) {
-        return;
-    }
+async function withWrittenCookies(): Promise<Headers> {
+    const sent = new Headers(await headers());
+    const jar = (await cookies()).getAll();
 
-    await auth().check();
+    sent.set('cookie', jar.map(({ name, value }) => `${name}=${encodeURIComponent(unescaped(value))}`).join('; '));
 
-    const { session } = arrived();
-
-    if (!session || session.expiresAt.getTime() - Date.now() > SESSION_MAX_AGE * 1000 - SLIDE_EVERY_MS) {
-        return;
-    }
-
-    // ideal-auth reseals with the session's own lifetime and keeps the second
-    // it began, which is what names it in revoked_sessions.
-    await auth({ autoTouch: true }).touch();
+    return sent;
 }
 
-/** Whether this request's session was begun with "remember me": it outlasts a plain one. */
-export async function remembered(): Promise<boolean> {
-    await auth().check();
+/** Who is signed in, or null. */
+export async function currentUser(): Promise<AuthUser | null> {
+    const user = (await currentSession())?.user;
 
-    const { session } = arrived();
-
-    return session !== null && session.expiresAt.getTime() - Date.now() > SESSION_MAX_AGE * 1000;
+    return user ? { ...user, id: Number(user.id) } : null;
 }
 
 /** The user as pages receive it: the `User` type the shared components take. */
@@ -223,17 +170,10 @@ export function toUser(user: AuthUser): User {
         id: user.id,
         name: user.name,
         email: user.email,
-        email_verified_at: user.email_verified_at?.toISOString() ?? null,
-        two_factor_enabled: user.two_factor_confirmed_at !== null,
-        created_at: user.created_at.toISOString(),
-        updated_at: user.updated_at.toISOString(),
+        // Better Auth keeps whether, not when: the last change stands in.
+        email_verified_at: user.emailVerified ? user.updatedAt.toISOString() : null,
+        two_factor_enabled: user.twoFactorEnabled === true,
+        created_at: user.createdAt.toISOString(),
+        updated_at: user.updatedAt.toISOString(),
     };
-}
-
-/**
- * The moment a user's earlier sessions end, to the second a session's start
- * is kept to: one begun in this same second still counts as after it.
- */
-export function endingSessionsNow(): Date {
-    return new Date(Math.floor(Date.now() / 1000) * 1000);
 }

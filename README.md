@@ -10,9 +10,12 @@ process and no `rpc()`.
 It includes registration, login, email verification, password reset, password
 confirmation, two-factor authentication with recovery codes, passkeys, profile
 and security settings, appearance and account deletion. Users live in SQLite
-through [Drizzle](https://orm.drizzle.team), sessions and passwords are
-[ideal-auth](https://www.npmjs.com/package/ideal-auth)'s, and passkeys are
-[SimpleWebAuthn](https://simplewebauthn.dev)'s.
+through [Drizzle](https://orm.drizzle.team), and authentication is
+[Better Auth](https://www.better-auth.com)'s: email and password, email
+verification, its two-factor and passkey plugins, and sessions in the same
+database. `src/lib/auth.ts` configures it, with rsc-kit's `rscKitCookies()`
+last among the plugins, and `src/app/api/auth/[...all]/route.ts` mounts its
+handler.
 
 ## Getting started
 
@@ -36,9 +39,9 @@ The guide is at
 
 | | |
 |---|---|
-| `src/app` | Pages, layouts, `middleware.ts` guards and `route.ts` routes: the passkey ceremonies and the email verification link |
+| `src/app` | Pages, layouts, `middleware.ts` guards and `route.ts` routes: the passkey ceremonies, the email verification link and Better Auth's handler under `/api/auth` |
 | `src/server-actions` | What forms submit to, one `"use server"` module per form's subject |
-| `src/lib` | Users, sessions, guards, passwords, TOTP, passkeys, rate limits, signed links and mail |
+| `src/lib` | Better Auth's configuration, guards, two-factor settings, the passkey ceremonies in the browser, rate limits and mail |
 | `src/lib/database` | The Drizzle schema, and the one file per runtime that opens SQLite |
 | `database/migrations` | Applied in order when the server first opens the database; `bun run db:generate` writes the next one from the schema |
 
@@ -56,8 +59,9 @@ bun start
 
 `bun start` runs `.output/server/index.mjs`, which reads `.env`. Set
 `APP_URL` to the address visitors use, since links and passkeys are bound to
-it and cookies are marked secure when it is `https`, and `IDEAL_AUTH_SECRET`
-to at least 32 random characters. `PORT` is where it listens, 3000 by default.
+it and cookies are marked secure when it is `https`, and `BETTER_AUTH_SECRET`
+to at least 32 random characters. Better Auth's base url is `APP_URL`, so
+`BETTER_AUTH_URL` need not be set. `PORT` is where it listens, 3000 by default.
 `APP_ENV` is `production` unless set: a password is then at least 12
 characters, as the Laravel kit's are in production; `local`, as `.env.example`
 has it, accepts 8.
@@ -88,11 +92,17 @@ npm run build:node
 npm run start:node
 ```
 
-Only two files know which runtime they are on: `src/lib/database/index.ts`
-opens SQLite with `bun:sqlite` or `node:sqlite`, and `src/lib/hash.ts` checks
-a password hashed before with bcrypt using `Bun.password` or bcryptjs. New
-hashes are scrypt from `node:crypto` on both, off the main thread, so a
-database moves between them with every password still good.
+Only `src/lib/database/index.ts` knows which runtime it is on: it opens
+SQLite with `bun:sqlite` or `node:sqlite`. Passwords are Better Auth's scrypt
+hashes on both, so a database moves between them with every password still
+good.
+
+## Upgrading from a kit on ideal-auth
+
+Kits before Better Auth kept users, passwords and two-factor secrets in
+another shape. Their migrations are replaced, not added to: start from a new
+database. Existing users' password hashes, two-factor secrets and passkeys are
+not migrated, so they register again.
 
 ## License
 

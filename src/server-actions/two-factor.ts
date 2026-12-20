@@ -1,17 +1,18 @@
 'use server';
 
+import { headers } from '@rsc-kit/core/request';
 import { revalidate } from '@rsc-kit/core/revalidate';
-import { eq } from 'drizzle-orm';
 import { confirmed } from '@/lib/actions';
-import { db, users } from '@/lib/database';
+import { auth } from '@/lib/auth';
 import {
-    newRecoveryCodes,
+    beginTwoFactor,
+    endTwoFactor,
+    newCodes,
     otpauthUrl,
     qrCodeSvg,
     recoveryCodesOf,
-    seal,
-    secretOf,
-    totp,
+    secretKeyOf,
+    twoFactorOf,
 } from '@/lib/two-factor-secrets';
 import { rules } from '@/lib/validation';
 
@@ -24,84 +25,56 @@ import { rules } from '@/lib/validation';
  * reads the same way from either backend.
  */
 
-async function saveCodes(id: number, codes: string[]) {
-    await db()
-        .update(users)
-        .set({ two_factor_recovery_codes: await seal(JSON.stringify(codes)) })
-        .where(eq(users.id, id));
-}
-
 /** A secret and recovery codes, not yet confirmed: the modal asks for a code next. */
 export const enable = confirmed.handler(async ({ ctx: { user } }) => {
-
-    if (!user.two_factor_confirmed_at) {
-        await db()
-            .update(users)
-            .set({
-                two_factor_secret: await seal(totp.generateSecret()),
-                two_factor_recovery_codes: await seal(JSON.stringify(newRecoveryCodes())),
-                two_factor_confirmed_at: null,
-                two_factor_last_used: null,
-            })
-            .where(eq(users.id, user.id));
+    if (!user.twoFactorEnabled) {
+        await beginTwoFactor(user.id);
     }
 
     revalidate('page');
 });
 
-export const confirm = confirmed.input(rules({ code: ['required'] })).handler(async ({ input, ctx: { user }, fieldErrors }) => {
-    const secret = await secretOf(user);
-    const result = secret ? totp.verify(input.code.trim(), secret, user.two_factor_last_used) : null;
-
-    if (!result?.valid) {
+/**
+ * The code from the app, checked by Better Auth: it marks the setup
+ * confirmed and turns two-factor on, and starts the session again.
+ */
+export const confirm = confirmed.input(rules({ code: ['required'] })).handler(async ({ input, fieldErrors }) => {
+    try {
+        await auth.api.verifyTOTP({ body: { code: input.code.trim() }, headers: await headers() });
+    } catch {
         return fieldErrors({ code: 'The provided two factor authentication code was invalid.' });
     }
-
-    await db()
-        .update(users)
-        .set({ two_factor_confirmed_at: new Date(), two_factor_last_used: result.counter })
-        .where(eq(users.id, user.id));
 
     revalidate('page');
 });
 
 export const disable = confirmed.handler(async ({ ctx: { user } }) => {
-
-    await db()
-        .update(users)
-        .set({
-            two_factor_secret: null,
-            two_factor_recovery_codes: null,
-            two_factor_confirmed_at: null,
-            two_factor_last_used: null,
-        })
-        .where(eq(users.id, user.id));
+    await endTwoFactor(user.id);
 
     revalidate('page');
 });
 
 export const regenerateRecoveryCodes = confirmed.handler(async ({ ctx: { user } }) => {
-
     // Codes for a second factor that is not there are codes for nothing.
-    if (user.two_factor_secret) {
-        await saveCodes(user.id, newRecoveryCodes());
+    if (await twoFactorOf(user.id)) {
+        await newCodes(user.id);
     }
 });
 
 export const qrCode = confirmed.handler(async ({ ctx: { user } }): Promise<{ svg: string; url: string } | null> => {
-    const secret = await secretOf(user);
+    const secret = await secretKeyOf(user.id);
 
     if (!secret) {
         return null;
     }
 
-    const url = otpauthUrl(user, secret);
+    const url = otpauthUrl(user.email, secret);
 
     return { svg: await qrCodeSvg(url), url };
 });
 
 export const secretKey = confirmed.handler(async ({ ctx: { user } }): Promise<{ secretKey: string }> => {
-    const secret = await secretOf(user);
+    const secret = await secretKeyOf(user.id);
 
     if (!secret) {
         throw new Error('Two-factor authentication is not enabled.');
@@ -110,4 +83,4 @@ export const secretKey = confirmed.handler(async ({ ctx: { user } }): Promise<{ 
     return { secretKey: secret };
 });
 
-export const recoveryCodes = confirmed.handler(async ({ ctx: { user } }): Promise<string[]> => recoveryCodesOf(user));
+export const recoveryCodes = confirmed.handler(async ({ ctx: { user } }): Promise<string[]> => recoveryCodesOf(user.id));

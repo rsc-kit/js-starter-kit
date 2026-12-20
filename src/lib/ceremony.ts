@@ -1,10 +1,11 @@
+import { isAPIError } from 'better-auth/api';
 import { currentUser, type AuthUser } from './auth';
 import { passwordRecentlyConfirmed } from './guards';
 import { CeremonyError } from './passkeys';
 
 /**
- * The JSON half of a passkey route: what @laravel/passkeys reads back - the
- * answer, or `{ message }` with the status that goes with it.
+ * The JSON half of a passkey route: what src/lib/passkey-client.ts reads back
+ * - the answer, or `{ message }` with the status that goes with it.
  */
 export async function answer(run: () => Promise<unknown>): Promise<Response> {
     try {
@@ -12,6 +13,26 @@ export async function answer(run: () => Promise<unknown>): Promise<Response> {
     } catch (error) {
         if (error instanceof CeremonyError) {
             return Response.json({ message: error.message }, { status: error.status });
+        }
+
+        throw error;
+    }
+}
+
+/**
+ * A Better Auth passkey call, its refusal said in the kit's words: a
+ * challenge that is gone has expired, anything else is `failure`.
+ */
+export async function ceremony<T>(call: () => Promise<T>, failure: string): Promise<T> {
+    try {
+        return await call();
+    } catch (error) {
+        if (isAPIError(error) && error.body?.code === 'CHALLENGE_NOT_FOUND') {
+            throw new CeremonyError('The passkey request expired. Please try again.');
+        }
+
+        if (isAPIError(error)) {
+            throw new CeremonyError(failure);
         }
 
         throw error;

@@ -8,12 +8,12 @@ export async function currentSecuritySettings() {
     await connection();
 
     const user = await requireUser();
-    const keys = await db().query.passkeys.findMany({ where: { user_id: user.id }, orderBy: { created_at: 'desc' } });
+    const keys = await db().query.passkeys.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' } });
 
     return {
         canManageTwoFactor: true,
         requiresConfirmation: true,
-        twoFactorEnabled: user.two_factor_confirmed_at !== null,
+        twoFactorEnabled: user.twoFactorEnabled === true,
         canManagePasskeys: true,
         passkeys: keys.map(shown),
     };

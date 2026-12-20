@@ -1,9 +1,8 @@
-import { requestClientIp } from '@rsc-kit/core/request';
-import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
-import { login } from '@/lib/auth';
-import { answer, body } from '@/lib/ceremony';
+import { headers, requestClientIp } from '@rsc-kit/core/request';
+import { auth } from '@/lib/auth';
+import { answer, body, ceremony } from '@/lib/ceremony';
 import { intended } from '@/lib/guards';
-import { authenticate, CeremonyError } from '@/lib/passkeys';
+import { CeremonyError } from '@/lib/passkeys';
 import { limits, rateKey } from '@/lib/rate-limit';
 
 // A passkey is both factors at once: it signs in past two-factor. It is not a
@@ -25,9 +24,12 @@ export async function POST(request: Request) {
             throw new CeremonyError('Too many attempts. Please try again in a minute.', 429);
         }
 
-        let key;
         try {
-            key = await authenticate('login', credential as AuthenticationResponseJSON, 'This passkey could not sign you in.');
+            // Better Auth checks the answer and starts the session.
+            await ceremony(
+                async () => auth.api.verifyPasskeyAuthentication({ body: { response: credential as never }, headers: await headers() }),
+                'This passkey could not sign you in.',
+            );
         } catch (error) {
             if (error instanceof CeremonyError) await limits.passkeyLogin.attempt(limit);
             throw error;
@@ -35,9 +37,6 @@ export async function POST(request: Request) {
 
         await limits.passkeyLogin.reset(limit);
 
-        const to = await intended();
-        await login(key.user_id);
-
-        return { redirect: to };
+        return { redirect: await intended() };
     });
 }

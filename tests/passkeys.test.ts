@@ -36,12 +36,14 @@ class Authenticator {
         ]);
 
         await db().insert(passkeys).values({
-            user_id: user.id,
+            userId: user.id,
             name: 'Test key',
-            credential_id: held.id,
-            public_key: cose.toString('base64url'),
+            credentialID: held.id,
+            publicKey: cose.toString('base64'),
             counter: 0,
-            created_at: new Date(),
+            deviceType: 'singleDevice',
+            backedUp: false,
+            createdAt: new Date(),
         });
 
         return held;
@@ -108,7 +110,9 @@ test('a confirmation by passkey cannot be replayed either', async () => {
 
     expect((await browser.post('/passkeys/confirm', confirmWithPasskey, { credential: passkey.answer(challenge) })).status).toBe(200);
 
-    browser.cookies = kept;
+    // The challenge's cookie sent again, in the session the confirmation moved to.
+    const session = 'better-auth.session_token';
+    browser.cookies = new Map([...kept, [session, browser.cookies.get(session)!]]);
 
     expect(await browser.post('/passkeys/confirm', confirmWithPasskey, { credential: passkey.answer(challenge) })).toEqual({
         status: 422,

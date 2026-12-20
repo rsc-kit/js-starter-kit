@@ -1,8 +1,6 @@
 import { after } from '@rsc-kit/core/request';
 import { createTransport, type Transporter } from 'nodemailer';
 import { config } from './config';
-import { emailVerification, passwordReset } from './tokens';
-import type { UserRow } from './database';
 
 /**
  * Email over SMTP when MAIL_HOST is set. Without it - in development - each
@@ -50,8 +48,9 @@ function send(message: Message): void {
     after(() => deliver(message));
 }
 
-export function sendPasswordResetLink(user: UserRow): void {
-    const link = `${config.url}/reset-password/${passwordReset.create(user)}?email=${encodeURIComponent(user.email)}`;
+/** The reset link for a token Better Auth made: it calls this from sendResetPassword. */
+export function sendPasswordResetLink(user: { email: string }, token: string): void {
+    const link = `${config.url}/reset-password/${encodeURIComponent(token)}?email=${encodeURIComponent(user.email)}`;
 
     send({
         to: user.email,
@@ -65,8 +64,9 @@ export function sendPasswordResetLink(user: UserRow): void {
     });
 }
 
-export function sendEmailVerification(user: { id: number; email: string }): void {
-    const link = `${config.url}/auth/verify-email/${emailVerification.create(user)}`;
+/** The verification link for a token Better Auth made: it calls this from sendVerificationEmail. */
+export function sendEmailVerification(user: { email: string }, token: string): void {
+    const link = `${config.url}/auth/verify-email/${encodeURIComponent(token)}`;
 
     send({
         to: user.email,

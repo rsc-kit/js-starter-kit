@@ -1,13 +1,13 @@
 'use server';
 
 import { redirect } from '@rsc-kit/core/redirect';
+import { headers } from '@rsc-kit/core/request';
 import { guest } from '@/lib/actions';
-import { login } from '@/lib/auth';
-import { db, users } from '@/lib/database';
-import { hash } from '@/lib/hash';
-import { sendEmailVerification } from '@/lib/mail';
+import { auth } from '@/lib/auth';
+import { db } from '@/lib/database';
 import { rules } from '@/lib/validation';
 
+/** Signs the new user in at once; the verification email goes with it. */
 export const store = guest
     .input(
         rules({
@@ -24,13 +24,15 @@ export const store = guest
             return fieldErrors({ email: 'The email has already been taken.' });
         }
 
-        const now = new Date();
-        const [user] = await db()
-            .insert(users)
-            .values({ name: input.name.trim(), email, password: await hash.make(input.password), created_at: now, updated_at: now })
-            .returning();
+        try {
+            await auth.api.signUpEmail({
+                body: { name: input.name.trim(), email, password: input.password },
+                headers: await headers(),
+            });
+        } catch {
+            // Taken a moment ago, by a request beside this one.
+            return fieldErrors({ email: 'The email has already been taken.' });
+        }
 
-        sendEmailVerification(user);
-        await login(user.id);
         redirect('/dashboard');
     });

@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 
 const subscribe = () => () => {};
-// The test @laravel/passkeys makes, without loading it to ask. False on the
+// The test the passkey client makes, without loading it to ask. False on the
 // server, where there is no browser: the button appears once hydrated.
 const browserSupported = () => typeof window.PublicKeyCredential === "function";
 
@@ -42,13 +42,13 @@ export default function PasskeyVerify({
             // Loaded on the tap. The WebAuthn client was in the sign-in
             // page's JavaScript for every visitor, and most sign in with a
             // password.
-            const { Passkeys } = await import("@laravel/passkeys");
-            const response = await Passkeys.verify(routes ? { routes } : {});
+            const { verifyPasskey } = await import("@/lib/passkey-client");
+            const response = await verifyPasskey(routes);
 
             // The backend's answer: the url to go on to, after signing in or confirming.
             void visit((response.redirect ?? "/dashboard") as Route);
         } catch (failure) {
-            // Passkeys.verify() throws its own errors with a message to show.
+            // verifyPasskey() throws its own errors with a message to show.
             setError(failure instanceof Error ? failure.message : "An unknown error occurred.");
         } finally {
             setIsLoading(false);

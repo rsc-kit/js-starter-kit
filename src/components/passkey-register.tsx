@@ -1,11 +1,13 @@
 'use client';
 
-import { usePasskeyRegister } from '@laravel/passkeys/react';
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { passkeysSupported, registerPasskey } from '@/lib/passkey-client';
+
+const subscribe = () => () => {};
 
 type Props = {
     onSuccess: () => void;
@@ -44,13 +46,26 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
     });
 
     const [showForm, setShowForm] = useState(false);
-    const { register, isLoading, error, isSupported } = usePasskeyRegister({
-        onSuccess: () => {
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    // False on the server, where there is no browser to ask.
+    const isSupported = useSyncExternalStore(subscribe, passkeysSupported, () => false);
+
+    const register = async (label: string) => {
+        setIsLoading(true);
+        setError(null);
+
+        try {
+            await registerPasskey(label);
             setName('');
             setShowForm(false);
             onSuccess();
-        },
-    });
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'An unknown error occurred.');
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
