@@ -1,7 +1,7 @@
 import { passkey } from '@better-auth/passkey';
 import { rscKitCookies } from '@rsc-kit/core/better-auth';
 import { cache } from '@rsc-kit/core/cache';
-import { connection, cookies, headers } from '@rsc-kit/core/request';
+import { connection, headers } from '@rsc-kit/core/request';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
@@ -127,35 +127,8 @@ export type AuthUser = Omit<Session['user'], 'id'> & { id: number };
 export const currentSession = cache(async (): Promise<Session | null> => {
     await connection();
 
-    return auth.api.getSession({ headers: await withWrittenCookies() });
+    return auth.api.getSession({ headers: await headers() });
 });
-
-const unescaped = (value: string) => {
-    try {
-        return decodeURIComponent(value);
-    } catch {
-        return value;
-    }
-};
-
-/**
- * The request's headers, its cookies as this request has left them.
- *
- * Confirming two-factor and changing the password each hand the visitor a new
- * session, and the page they were on is rendered again in the same request,
- * after the action. headers() is what arrived - the session just ended - so
- * the page found nobody signed in and sent them to /login. cookies() has the
- * new one; written as Better Auth wrote it, escaped, where what arrived is
- * read unescaped, so each is unescaped once and escaped again.
- */
-async function withWrittenCookies(): Promise<Headers> {
-    const sent = new Headers(await headers());
-    const jar = (await cookies()).getAll();
-
-    sent.set('cookie', jar.map(({ name, value }) => `${name}=${encodeURIComponent(unescaped(value))}`).join('; '));
-
-    return sent;
-}
 
 /** Who is signed in, or null. */
 export async function currentUser(): Promise<AuthUser | null> {
