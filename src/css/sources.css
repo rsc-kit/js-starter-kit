@@ -1,6 +1,6 @@
 /*
- * The kit's own: app.css is the Laravel kit's, byte for byte, and its
- * `@source '../js'` names resources/js. Here the pages live under src.
+ * Where Tailwind looks for classes: app.css's `@source '../js'` is a
+ * resources/js this kit does not have. Here the pages live under src.
  */
 @import './app.css';
 

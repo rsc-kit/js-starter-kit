@@ -1,8 +1,8 @@
 # rsc-kit JavaScript Starter Kit
 
 React Server Components with nothing behind them but JavaScript, rendered by
-[rsc-kit](https://docs.rsc-kit.dev). The UI is the one the Laravel starter kit
-ships, with the same routes and the same forms; here a page reads by calling
+[rsc-kit](https://docs.rsc-kit.dev). The UI is the kit's own, with the routes
+and forms of a Laravel starter kit; a page reads by calling
 an async function, a `middleware.ts` guard is an async function that
 redirects, and a form submits to a `"use server"` module. There is no backend
 process and no `rpc()`.
@@ -45,10 +45,22 @@ The guide is at
 | `src/lib/database` | The Drizzle schema, and the one file per runtime that opens SQLite |
 | `database/migrations` | Applied in order when the server first opens the database; `bun run db:generate` writes the next one from the schema |
 
-Everything else under `src` is the Laravel kit's, byte for byte.
-`node scripts/sync-ui.mjs ../laravel-starter-kit` copies it in, and `--check`
-fails on any drift; the files that are this kit's own are listed at the top of
-the script.
+The UI is this kit's own: change any of it. It began as the Laravel kit's and
+is no longer synced with it.
+
+## End-to-end tests
+
+`e2e/` drives the kit in a browser with Playwright: signing up and verifying,
+signing in, password reset, settings, two-factor and passkeys. Start the
+built app with mail pointed at the suite's sink, then run it:
+
+```bash
+APP_URL=http://localhost:3000 MAIL_HOST=127.0.0.1 MAIL_PORT=2525 bun start
+cd e2e && npm install && npx playwright install chromium && npx playwright test
+```
+
+`E2E_CHANNEL=chrome npx playwright test` uses the installed Google Chrome
+instead of downloading Chromium.
 
 ## Production
 
@@ -63,7 +75,7 @@ it and cookies are marked secure when it is `https`, and `BETTER_AUTH_SECRET`
 to at least 32 random characters. Better Auth's base url is `APP_URL`, so
 `BETTER_AUTH_URL` need not be set. `PORT` is where it listens, 3000 by default.
 `APP_ENV` is `production` unless set: a password is then at least 12
-characters, as the Laravel kit's are in production; `local`, as `.env.example`
+characters; `local`, as `.env.example`
 has it, accepts 8.
 
 To ship one file instead, compile the app into a binary. It reads `.env`

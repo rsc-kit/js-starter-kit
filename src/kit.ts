@@ -1,7 +1,6 @@
-// What makes this kit this kit. Every other file under src is the same in
-// each rsc-kit starter kit - Laravel, Go and JavaScript - and is synced
-// between them, apart from the few scripts/sync-ui.mjs lists as this kit's
-// own; this one says which backend is answering.
+// What the welcome page says about this kit: which backend is answering, and
+// where things are. The UI is this kit's own; it began as the Laravel kit's
+// and is no longer kept in step with it.
 export const kit = {
     backend: 'JavaScript',
     repository: 'https://github.com/rsc-kit/js-starter-kit',

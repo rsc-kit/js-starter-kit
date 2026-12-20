@@ -1,5 +1,5 @@
 // `bun run setup`: a .env with its secret filled, the dependencies installed
-// and the app built - what `composer setup` is to the Laravel kit. Running it
+// and the app built - what `composer setup` is to a Laravel app. Running it
 // again changes nothing that is already set. The database needs no step: its
 // migrations are applied when the server first opens it.
 import { execFileSync } from 'node:child_process';

@@ -21,8 +21,7 @@ import { rules } from '@/lib/validation';
  * asks for a recently confirmed password first and sends the visitor to give
  * it when it is not: the forms' actions, and the three reads at the bottom
  * the setup modal calls for the QR code, the key and the recovery codes -
- * actions like the Laravel kit's, answering an ActionResult the shared hook
- * reads the same way from either backend.
+ * actions answering an ActionResult the setup hook reads.
  */
 
 /** A secret and recovery codes, not yet confirmed: the modal asks for a code next. */

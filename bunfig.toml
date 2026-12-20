@@ -1,2 +1,4 @@
 [test]
+# The unit tests; e2e/ is Playwright's, run with `npx playwright test` from it.
+root = "./tests"
 preload = ["./tests/preload.ts"]

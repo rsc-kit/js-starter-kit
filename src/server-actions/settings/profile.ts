@@ -13,9 +13,9 @@ import { rules } from '@/lib/validation';
 const profile = rules({ name: ['required', 'max:255'], email: ['required', 'email', 'max:255'] });
 
 /**
- * The form - the Laravel kit's, byte for byte - toasts `result.data`. The
- * email changes at once and is to be verified again, as Laravel's kit has it:
- * Better Auth's changeEmail would wait for a link to the new address first.
+ * The form toasts `result.data`. The email changes at once and is to be
+ * verified again: Better Auth's changeEmail would wait for a link to the new
+ * address first.
  */
 export const update = authed.input(profile).handler(async ({ input, ctx: { user }, fieldErrors }) => {
     const email = input.email.trim().toLowerCase();

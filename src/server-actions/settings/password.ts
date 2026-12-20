@@ -14,7 +14,7 @@ const passwords = rules({
     password_confirmation: [],
 });
 
-/** The form - the Laravel kit's, byte for byte - toasts `result.data`. */
+/** The form toasts `result.data`. */
 export const update = verified.input(passwords).handler(async ({ input, ctx: { user }, fieldErrors }) => {
     const attempt = await limits.passwordUpdate.attempt(`password|${user.id}`);
 
