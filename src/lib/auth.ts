@@ -2,7 +2,7 @@ import { passkey } from '@better-auth/passkey';
 import { rscKitCookies } from '@rsc-kit/core/better-auth';
 import { cache } from '@rsc-kit/core/cache';
 import { connection, headers } from '@rsc-kit/core/request';
-import { betterAuth } from 'better-auth';
+import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
 import { generateRandomString } from 'better-auth/crypto';
