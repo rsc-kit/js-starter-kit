@@ -10,5 +10,5 @@ process.env.BETTER_AUTH_SECRET = 'a-secret-for-tests-and-nothing-else-0123456789
 process.env.APP_URL = 'http://localhost:3000';
 process.env.MAIL_HOST = '';
 
-mock.module('server-only', () => ({}));
-mock.module('client-only', () => ({}));
+void mock.module('server-only', () => ({}));
+void mock.module('client-only', () => ({}));
